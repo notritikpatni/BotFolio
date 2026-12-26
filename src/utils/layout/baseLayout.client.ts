@@ -13,10 +13,8 @@ const readStoredTheme = (): "light" | "dark" | null => {
   }
 };
 
-/* Mirrors the theme-color metas in BaseLayout.astro. Those key off the OS
-   scheme, so a stored choice that differs from it would tint the browser bar
-   the wrong polarity; point both at the theme actually applied. */
-const THEME_COLORS = { light: "#eeefed", dark: "#141516" } as const;
+/* Mirrors the theme-color metas in BaseLayout.astro (--color-bg in each theme). */
+const THEME_COLORS = { light: "#F5EFE8", dark: "#11150F" } as const;
 
 const applyTheme = (theme: "light" | "dark") => {
   document.documentElement.setAttribute("data-theme", theme);
@@ -25,14 +23,12 @@ const applyTheme = (theme: "light" | "dark") => {
     .forEach((meta) => meta.setAttribute("content", THEME_COLORS[theme]));
 };
 
-/* Atomic flip: every transition is suspended (BaseLayout.scss
-   html[data-theme-switching]) while the new theme's styles are committed, so
-   surfaces and text change in the same frame — never bone-on-cream mid-flip. */
+/* Atomic flip: suspend transitions for two frames so surfaces and text swap together. */
 const flipTheme = (theme: "light" | "dark") => {
   const root = document.documentElement;
   root.setAttribute("data-theme-switching", "");
   applyTheme(theme);
-  getComputedStyle(root).color; // commit the new styles before transitions return
+  getComputedStyle(root).color;
   window.requestAnimationFrame(() =>
     window.requestAnimationFrame(() =>
       root.removeAttribute("data-theme-switching"),
@@ -45,8 +41,13 @@ const systemThemeQuery = (): MediaQueryList | null =>
     ? window.matchMedia("(prefers-color-scheme: dark)")
     : null;
 
-/* Resolution order (mirrors the pre-paint script in BaseLayout.astro):
-   stored choice → system preference → light. */
+const reducedMotionQuery = (): MediaQueryList | null =>
+  typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
+/* Resolution order (mirrors inline pre-paint script in BaseLayout.astro):
+   stored choice -> system preference -> light. */
 const resolveTheme = (): "light" | "dark" =>
   readStoredTheme() ?? (systemThemeQuery()?.matches ? "dark" : "light");
 
@@ -54,8 +55,6 @@ const applyResolvedTheme = () => {
   applyTheme(resolveTheme());
 };
 
-/* Until the visitor makes an explicit choice, follow live OS changes; once a
-   choice is stored it always wins and system changes are ignored. */
 let systemThemeBound = false;
 const bindSystemTheme = () => {
   const query = systemThemeQuery();
@@ -123,9 +122,81 @@ const bindThemeToggle = () => {
   });
 };
 
-/* Mobile navigation disclosure panel (<= 44rem): single AbortController keeps
-   triple init on first load and ClientRouter swaps idempotent with zero
-   duplicate listeners. */
+/* Global input modality & motion-instant guard (docs/redesign/motion.md):
+   pointer taps/clicks animate; keyboard activation, reduced motion, and
+   browser edge-swipe Back/Forward (hasUAVisualTransition) stay instant (0ms). */
+let lastInputModality: "pointer" | "keyboard" = "pointer";
+let hasUAVisualTransition = false;
+let motionHooksBound = false;
+
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+const bindMotionModality = () => {
+  if (motionHooksBound) return;
+  motionHooksBound = true;
+
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      lastInputModality = "pointer";
+      document.documentElement.dataset.inputModality = "pointer";
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (MODIFIER_KEYS.has(event.key)) return;
+      lastInputModality = "keyboard";
+      document.documentElement.dataset.inputModality = "keyboard";
+    },
+    true,
+  );
+
+  window.addEventListener("popstate", (event) => {
+    const pop = event as PopStateEvent & { hasUAVisualTransition?: boolean };
+    hasUAVisualTransition = Boolean(pop.hasUAVisualTransition);
+  });
+
+  const shouldSuppressTransition = () =>
+    lastInputModality === "keyboard" ||
+    hasUAVisualTransition ||
+    Boolean(reducedMotionQuery()?.matches);
+
+  document.addEventListener("astro:before-preparation", () => {
+    if (shouldSuppressTransition()) {
+      document.documentElement.setAttribute("data-motion-instant", "");
+    } else {
+      document.documentElement.removeAttribute("data-motion-instant");
+    }
+  });
+
+  document.addEventListener("astro:before-swap", (event) => {
+    const instant = shouldSuppressTransition();
+    const swapEvent = event as Event & { newDocument?: Document };
+    document.documentElement.toggleAttribute("data-motion-instant", instant);
+    swapEvent.newDocument?.documentElement.toggleAttribute(
+      "data-motion-instant",
+      instant,
+    );
+    if (swapEvent.newDocument) {
+      swapEvent.newDocument.documentElement.dataset.inputModality =
+        lastInputModality;
+    }
+  });
+
+  document.addEventListener("astro:after-swap", () => {
+    hasUAVisualTransition = false;
+    window.requestAnimationFrame(() => {
+      document.documentElement.removeAttribute("data-motion-instant");
+    });
+  });
+};
+
+/* Mobile navigation disclosure panel (<= 44rem): interruptible CSS transition
+   (160ms open, 120ms close) on pointer tap; instant (0ms) on keyboard or
+   reduced motion. Single AbortController prevents duplicate listeners. */
 const MOBILE_NAV_QUERY = "(max-width: 44rem)";
 let navController: AbortController | null = null;
 let navSwapHookBound = false;
@@ -135,7 +206,14 @@ const setMobileNavOpen = (
   toggle: HTMLButtonElement,
   label: HTMLElement | null,
   open: boolean,
+  instant = false,
 ) => {
+  if (instant) {
+    header.setAttribute("data-nav-instant", "");
+  } else {
+    header.removeAttribute("data-nav-instant");
+  }
+
   if (open) {
     header.setAttribute("data-nav-open", "");
   } else {
@@ -170,24 +248,26 @@ const bindMobileNav = () => {
 
   const isOpen = () => header.hasAttribute("data-nav-open");
 
-  const close = (restoreFocus = false) => {
+  const close = (restoreFocus = false, instant = false) => {
     if (!isOpen()) {
       return;
     }
 
-    setMobileNavOpen(header, toggle, label, false);
+    setMobileNavOpen(header, toggle, label, false, instant);
 
     if (restoreFocus) {
       toggle.focus();
     }
   };
 
-  setMobileNavOpen(header, toggle, label, isOpen());
+  setMobileNavOpen(header, toggle, label, isOpen(), true);
 
   toggle.addEventListener(
     "click",
-    () => {
-      setMobileNavOpen(header, toggle, label, !isOpen());
+    (event) => {
+      const keyboardTriggered =
+        event.detail === 0 || lastInputModality === "keyboard";
+      setMobileNavOpen(header, toggle, label, !isOpen(), keyboardTriggered);
     },
     { signal },
   );
@@ -197,7 +277,7 @@ const bindMobileNav = () => {
     (event) => {
       const target = event.target;
       if (target instanceof Element && target.closest("a")) {
-        close(false);
+        close(false, lastInputModality === "keyboard");
       }
     },
     { signal },
@@ -208,7 +288,7 @@ const bindMobileNav = () => {
     (event) => {
       if (event.key === "Escape" && isOpen()) {
         event.preventDefault();
-        close(true);
+        close(true, true);
       }
     },
     { signal },
@@ -223,7 +303,7 @@ const bindMobileNav = () => {
 
       event.preventDefault();
       event.stopPropagation();
-      close(false);
+      close(false, false);
     },
     { signal },
   );
@@ -241,7 +321,7 @@ const bindMobileNav = () => {
         !header.contains(target) &&
         (!scrim || !scrim.contains(target))
       ) {
-        close(false);
+        close(false, false);
       }
     },
     { signal },
@@ -256,7 +336,7 @@ const bindMobileNav = () => {
 
       const next = event.relatedTarget;
       if (next instanceof Node && !header.contains(next)) {
-        close(false);
+        close(false, lastInputModality === "keyboard");
       }
     },
     { signal },
@@ -271,7 +351,7 @@ const bindMobileNav = () => {
     "change",
     (event) => {
       if (!event.matches) {
-        close(false);
+        close(false, true);
       }
     },
     { signal },
@@ -281,7 +361,7 @@ const bindMobileNav = () => {
     "pageshow",
     (event) => {
       if (event.persisted) {
-        close(false);
+        close(false, true);
       }
     },
     { signal },
@@ -301,7 +381,7 @@ const bindMobileNav = () => {
 
       if (currentHeader && currentToggle) {
         delete currentHeader.dataset.navBound;
-        setMobileNavOpen(currentHeader, currentToggle, currentLabel, false);
+        setMobileNavOpen(currentHeader, currentToggle, currentLabel, false, true);
       }
 
       navController?.abort();
@@ -310,15 +390,6 @@ const bindMobileNav = () => {
   }
 };
 
-const animateReveals = () => {
-  /* Field Notes: per-page entry stagger removed — janky on navigation. */
-};
-
-/* Single source of truth for --header-h: the SCSS value (BaseLayout.scss
-   :root) is a fallback; the rendered header height depends on fonts and
-   viewport, so measure it and pin it inline on <html>. Consumers: the root
-   scroll-padding (anchor jumps clear the sticky bar) and the home hero's
-   first-viewport height. */
 let headerHeightObserver: ResizeObserver | null = null;
 let observedHeader: HTMLElement | null = null;
 const syncHeaderHeight = (header: HTMLElement) => {
@@ -336,8 +407,7 @@ const bindHeaderHeight = () => {
   observedHeader = header;
 };
 
-export function initBaseLayoutClient(options: BaseLayoutInitOptions = {}) {
-  const { animateReveals: shouldAnimateReveals = true } = options;
+export function initBaseLayoutClient(_options: BaseLayoutInitOptions = {}) {
   const shell = document.querySelector<HTMLElement>("[data-page-shell]");
 
   if (!shell) {
@@ -346,11 +416,8 @@ export function initBaseLayoutClient(options: BaseLayoutInitOptions = {}) {
 
   applyResolvedTheme();
   bindSystemTheme();
+  bindMotionModality();
   bindThemeToggle();
   bindMobileNav();
   bindHeaderHeight();
-
-  if (shouldAnimateReveals) {
-    animateReveals();
-  }
 }

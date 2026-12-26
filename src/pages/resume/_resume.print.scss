@@ -13,10 +13,20 @@
 }
 
 @media print {
+  :root:has(.resume),
   :root[data-theme]:has(.resume) {
     color-scheme: light;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+    --color-bg: #ffffff;
+    --color-bg-deep: #ffffff;
+    --color-surface: #ffffff;
+    --color-text: #18191a;
+    --color-text-muted: #36393c;
+    --color-text-subtle: #525659;
+    --color-border: #d2d4d2;
+    --color-accent: #8a3216;
+    --color-accent-strong: #8a3216;
     --bg: #ffffff;
     --bg-soft: #ffffff;
     --text: #18191a;
@@ -25,10 +35,17 @@
     --line: #d2d4d2;
     --accent-start: #8a3216;
     --accent-text: #8a3216;
+    --font-display: var(--font-sans);
+  }
+
+  html:has(.resume),
+  html:has(.resume) body {
+    background: #fff;
   }
 
   :root:has(.resume) {
     .base-layout__header,
+    .base-layout__nav-scrim,
     .base-layout__footer,
     .base-layout__skip-link,
     .resume__action {

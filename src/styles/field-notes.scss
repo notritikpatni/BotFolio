@@ -1,23 +1,18 @@
 /* ==========================================================================
-   Field Notes — element and component rules that the retired
-   persona-studio-minimalist.scss used to carry. Tokens live in v2-tokens.scss;
-   this layer is rules only. global.scss loads it in the persona file's old
-   cascade slot (after v2-transitions), and each selector keeps the
-   specificity it had there ((0,1,1) for `:root h1` was `[data-persona] h1`),
-   so nothing re-orders.
+   Shared editorial baseline: keeps existing page bodies cohesive on the new
+   palette while their dedicated slices land.
    ========================================================================== */
 
-/* Headings: Newsreader, tight tracking, regular weight */
 :root h1,
 :root h2 {
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-weight: 400;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.018em;
   line-height: 1.08;
 }
 
 :root h3 {
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-weight: 400;
   letter-spacing: -0.01em;
 }
@@ -29,12 +24,10 @@
   line-height: 1.65;
 }
 
-/* Tabular figures for dates, counts and other data */
 :root {
-  font-variant-numeric: normal; /* ledger: Schibsted tnum widens punctuation */
+  font-variant-numeric: normal;
 }
 
-/* Flat calm on shared page heroes */
 :root [class$="__section"],
 :root .page-hero {
   --page-hero-glow-opacity: 0.04;
@@ -49,10 +42,6 @@
   opacity: 0.05;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   Field Notes: authoritative card chrome — LAST WORD in cascade.
-   No left rules, no boxes, no indents: whitespace + top hairlines only.
-   ═══════════════════════════════════════════════════════════════════ */
 .post-card,
 .blog-card,
 .coding__card,
@@ -64,28 +53,21 @@
 .about__card,
 .uses-card,
 .uses-item {
-  border: none !important;
-  border-top: 1px solid var(--line) !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  border: none;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.post-card--featured {
-  border-top: none !important;
-  padding-inline: 0 !important;
+.post-card--featured,
+.blog-card--featured {
+  border-top: none;
+  padding-inline: 0;
+  background: transparent;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   Clickable cards. The card carries .card-link; its one title link (or
-   button) carries .card-link__target and stretches over the card with an
-   inset-0 ::after. Other links/buttons inside the card sit above it and
-   stay independently clickable. Assistive tech still sees a single link
-   named by the title; the rest of the card reads as plain text.
-   Hover (fine pointers only) is a hairline accent plus the existing wash:
-   colour only, so the card box never moves. Cards without a .card-link get
-   no hover state.
-   ═══════════════════════════════════════════════════════════════════ */
+/* Clickable cards */
 .card-link {
   position: relative;
 }
@@ -95,8 +77,6 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  /* Clickable even when an ancestor hides content with pointer-events:none
-     (the library shelf overlay before it is revealed). */
   pointer-events: auto;
 }
 
@@ -105,14 +85,13 @@
   z-index: 2;
 }
 
-/* The focus ring wraps the card, not the title text. */
 .base-layout .card-link__target:focus-visible {
   outline: none;
 }
 
 .card-link:has(.card-link__target:focus-visible) {
-  outline: var(--border-size-2) solid var(--accent);
-  outline-offset: var(--size-1);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .post-card.card-link,
@@ -121,11 +100,11 @@
 .library__item.card-link,
 .library__note-item.card-link,
 .newsletter__item.card-link {
-  transition: border-color var(--dur-base) var(--ease-soft),
-    background-color var(--dur-base) var(--ease-soft);
+  transition:
+    border-color var(--dur-hover) var(--ease-hover),
+    background-color var(--dur-hover) var(--ease-hover);
 }
 
-/* Pointer only: on touch, :hover sticks after the tap. */
 @media (hover: hover) and (pointer: fine) {
   .post-card.card-link:hover,
   .blog-card.card-link:hover,
@@ -133,13 +112,18 @@
   .library__item.card-link:hover,
   .library__note-item.card-link:hover,
   .newsletter__item.card-link:hover {
-    border-top-color: color-mix(in srgb, var(--accent-start) 55%, var(--line)) !important;
-    background: color-mix(in srgb, var(--accent-wash) 14%, transparent) !important;
+    border-top-color: var(--color-border-strong);
+    background: var(--color-press-bg);
   }
 }
 
-.post-card--featured,
-.blog-card--featured {
-  padding-inline: 0 !important;
-  background: transparent !important;
+@media (prefers-reduced-motion: reduce) {
+  .post-card.card-link,
+  .blog-card.card-link,
+  .coding__item.card-link,
+  .library__item.card-link,
+  .library__note-item.card-link,
+  .newsletter__item.card-link {
+    transition: none;
+  }
 }

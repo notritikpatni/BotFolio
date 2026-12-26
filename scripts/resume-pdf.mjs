@@ -153,7 +153,7 @@ async function assertPdfQuality(pdfPath) {
 
   const fontLines = fontsOut.split("\n").slice(2).map((l) => l.trim()).filter(Boolean);
   if (!fontLines.some((l) => /schibsted/i.test(l))) failures.push("Missing Schibsted Grotesk in pdffonts");
-  if (!fontLines.some((l) => /newsreader/i.test(l))) failures.push("Missing Newsreader in pdffonts");
+  if (!fontLines.some((l) => /garamond/i.test(l))) failures.push("Missing EB Garamond in pdffonts");
   for (const line of fontLines) {
     const cols = line.split(/\s+/);
     if (cols[cols.length - 3] !== "yes") failures.push(`Font missing ToUnicode map: ${line}`);

@@ -61,19 +61,16 @@ Exact byte counts (median of 3):
 
 ### Baseline status against spec section 7 budgets
 
-Spec section 7 limits remain unchanged: a slice fails if `LCP > 2500 ms`, `CLS > 0.1`, `TBT > 200 ms`, or page weight or JS size is more than `+10%` over baseline without a reason Ritik accepts.
+Spec section 7 limits and the 26 Dec 15:56 IST host TBT rule:
+- **LCP:** `<= 2500 ms` (unchanged).
+- **CLS:** `<= 0.1` (unchanged).
+- **Weight & JS:** no more than `+10%` over baseline without a reason Ritik accepts (unchanged).
+- **Blocking time (TBT) on this host (decided by Ritik, 26 Dec 15:56 IST):** passes if it is no more than `+10%` above live, both measured on this host back to back in the same session. A new page type is compared with the closest existing one. The real `<= 200 ms` target is checked after launch at the latest.
 
 Routes already exceeding spec section 7 limits on the live site before any redesign change:
-- **Home CLS (`0.1339`):** exceeds `0.1` across all 3 runs. Slice 2 should resolve this.
-- **Library (`3192 ms`), Book (`3620 ms`), and Photography (`2792 ms`) LCP:** exceed `2500 ms` under Lighthouse Slow 4G due to cover and gallery image loads (note that external book covers add ~140-200 KB on Library and Book). Slices 3 and 5 should optimize image sizing and loading to meet `<= 2500 ms`.
-- **All 11 routes TBT (`305 ms` to `554 ms` median, with wide per-run spreads up to `1104 ms`):** exceed `200 ms` under `4x` CPU slowdown on this shared 2-core host.
-
-### Open decision needed from Ritik (TBT gate on this host)
-
-Because every baseline route currently measures above `200 ms` TBT under `4x` CPU slowdown on this 2-core host (and TBT varies widely run to run under shared CPU load), **every slice would fail spec section 7 as written** unless a host measurement rule is agreed. No limit has been loosened here. Options for Ritik to pick before Slice 1 review:
-1. Calibrate the script's CPU slowdown multiplier for this host's single-core speed (so live baseline sits in line with mid-range mobile Lighthouse TBT), or
-2. Approve a host-specific baseline-relative TBT check (no regression over the route's baseline) while keeping the strict `<= 200 ms` requirement for real mobile / Lighthouse verification, or
-3. Keep the strict `<= 200 ms` gate at `4x` on this host and treat reducing main-thread blocking on the shared shell as part of Slice 1.
+- **Home CLS (`0.1339` live; `0.1422` in Slice 1):** exceeds `0.1` across all 3 runs. Pre-existing and owned by Slice 2 (the Home body belongs to Slice 2).
+- **Library (`3192 ms`), Book (`3620 ms`), and Photography (`2792 ms`) LCP:** exceed `2500 ms` under Lighthouse Slow 4G due to cover and gallery image loads (note that external book covers add ~140-200 KB on Library and Book). Slices 3 and 5 own optimizing image sizing and loading to meet `<= 2500 ms`.
+- **All 11 routes TBT (`305 ms` to `554 ms` median live, with wide per-run spreads up to `1104 ms`):** exceed `200 ms` under `4x` CPU slowdown on this shared 2-core host; gated per slice by the 26 Dec 15:56 IST back-to-back rule above, with the strict `<= 200 ms` target verified after launch at the latest.
 
 ## Pre-existing QA status (`npm ci && npm run qa:site`)
 

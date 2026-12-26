@@ -1,61 +1,93 @@
-/* ═════════════════════════════════════════════════════════════════
-   V2 Transitions — Page transitions + subtle interaction motion
-   ═════════════════════════════════════════════════════════════════ */
+/* ==========================================================================
+   Motion tokens & Direction B view transitions (docs/redesign/motion.md).
+   Transform and opacity only; per-region reduced motion; keyboard and
+   browser swipe Back/Forward stay instant via html[data-motion-instant].
+   ========================================================================== */
 
-/* Shared easing — calm, intentional, not bouncy */
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-fast: 160ms;
-  --dur-base: 240ms;
+  --ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-hover: ease;
+
+  --dur-press: 120ms;
+  --dur-hover: 150ms;
+  --dur-menu-open: 160ms;
+  --dur-menu-close: 120ms;
+
+  /* Compat aliases for un-migrated route styles */
+  --ease-soft: var(--ease-hover);
+  --dur-fast: var(--dur-hover);
+  --dur-base: 160ms;
 }
 
-/* Page switches are a hard cut: no view-transition fade and no entrance
-   animation on <main>. Navigation is the most frequent action on the site. */
-
-/* ── General interaction motion ──
-   Buttons, links, cards, images ease on state changes. */
-.nav-link,
-.page-hero::before,
-.hero::before,
-.blog-hero::before,
-.slug-hero::before,
-.hero-accent,
-.blog-card,
-.post-card,
-button,
-a,
-input,
-select,
-textarea,
-.library__book-cover,
-.base-layout__theme-toggle {
-  transition: background-color var(--dur-base) var(--ease-soft),
-    border-color var(--dur-base) var(--ease-soft),
-    color var(--dur-base) var(--ease-soft),
-    opacity var(--dur-base) var(--ease-soft),
-    transform var(--dur-base) var(--ease-out),
-    box-shadow var(--dur-base) var(--ease-soft);
-}
-
-/* Theme toggle press feedback */
-.base-layout__theme-toggle:active {
-  transform: scale(0.97);
-}
-
-/* Reduced motion: disable all transition/animation */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dur-fast: 0.01ms;
-    --dur-base: 0.01ms;
+/* Direction B: shell stays anchored; <main> glides concurrently (120ms out,
+   200ms in from 0ms) using only opacity and translateY. */
+@keyframes page-content-out {
+  from {
+    opacity: 1;
   }
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+::view-transition-group(page-root),
+::view-transition-old(page-root),
+::view-transition-new(page-root),
+::view-transition-group(site-header),
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-group(site-footer),
+::view-transition-old(site-footer),
+::view-transition-new(site-footer) {
+  animation: none;
+}
+
+::view-transition-group(page-content) {
+  animation: none;
+}
+
+::view-transition-old(page-content) {
+  animation: page-content-out 120ms var(--ease-out) both;
+}
+
+::view-transition-new(page-content) {
+  animation: page-content-in 200ms var(--ease-out) both;
+}
+
+/* Keyboard activation, browser swipe Back/Forward, and reduced motion are instant. */
+:root[data-motion-instant]::view-transition-group(page-content),
+:root[data-motion-instant]::view-transition-old(page-content),
+:root[data-motion-instant]::view-transition-new(page-content) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(page-content),
+  ::view-transition-old(page-content),
+  ::view-transition-new(page-content) {
+    animation: none;
+  }
+}
+
+@media print {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 }

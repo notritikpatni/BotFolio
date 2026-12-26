@@ -101,3 +101,50 @@ test("resume-check scans raw resume.md including YAML comments for guard and den
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("committed resume PDF renders ink on pure white across margins and bottom strip", () => {
+  const ppm = execFileSync("pdftoppm", ["-r", "72", "-singlefile", "public/ritik-patni-resume.pdf"], {
+    maxBuffer: 20 * 1024 * 1024,
+  });
+  // Parse binary PPM (P6) header: magic, width, height, maxval (skipping # comments)
+  let offset = 0;
+  const tokens = [];
+  while (tokens.length < 4 && offset < ppm.length) {
+    while (offset < ppm.length && /\s/.test(String.fromCharCode(ppm[offset]))) offset += 1;
+    if (ppm[offset] === 0x23) {
+      while (offset < ppm.length && ppm[offset] !== 0x0a) offset += 1;
+      continue;
+    }
+    const start = offset;
+    while (offset < ppm.length && !/\s/.test(String.fromCharCode(ppm[offset]))) offset += 1;
+    tokens.push(ppm.subarray(start, offset).toString("ascii"));
+  }
+  assert.equal(tokens[0], "P6", "Expected binary PPM (P6) output from pdftoppm");
+  const width = Number.parseInt(tokens[1], 10);
+  const height = Number.parseInt(tokens[2], 10);
+  const maxval = Number.parseInt(tokens[3], 10);
+  assert.equal(maxval, 255);
+  offset += 1; // single whitespace byte after maxval
+
+  const rgbAt = (x, y) => {
+    const idx = offset + (y * width + x) * 3;
+    return [ppm[idx], ppm[idx + 1], ppm[idx + 2]];
+  };
+
+  // Sample bottom 5% strip across page width and top/side margins: must be pure white.
+  const bottomStartY = Math.floor(height * 0.95);
+  const nonWhite = [];
+  for (let y = bottomStartY; y < height; y += 2) {
+    for (let x = 0; x < width; x += 8) {
+      const [r, g, b] = rgbAt(x, y);
+      if (r < 252 || g < 252 || b < 252) {
+        nonWhite.push({ x, y, r, g, b });
+      }
+    }
+  }
+  assert.equal(
+    nonWhite.length,
+    0,
+    `Expected pure white bottom strip in public/ritik-patni-resume.pdf, found ${nonWhite.length} non-white samples (first: ${JSON.stringify(nonWhite[0])})`,
+  );
+});

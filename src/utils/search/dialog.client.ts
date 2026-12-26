@@ -18,28 +18,27 @@ const MARKUP = `
 <dialog class="search-dialog" aria-label="Search">
   <form role="search" action="/search">
     <div class="search-field">
+      <svg class="search-field__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input class="search-field__input" name="q" type="text" role="combobox" placeholder="Search by word or title" aria-label="Search" aria-autocomplete="list" aria-expanded="false" aria-controls="search-options" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" autofocus>
-      <button class="search-field__clear" type="button" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="search-field__clear" type="button" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </form>
   <p class="search-dialog__status" role="status"></p>
   <div class="search-dialog__list" id="search-options" role="listbox" aria-label="Results" hidden></div>
   <div class="search-dialog__foot">
-    <span class="search-dialog__hint"><kbd class="search-kbd" aria-label="Up">↑</kbd><kbd class="search-kbd" aria-label="Down">↓</kbd> Navigate</span>
-    <span class="search-dialog__hint"><kbd class="search-kbd">Enter</kbd> Open</span>
+    <span class="search-dialog__hint search-dialog__hint--desktop"><kbd class="search-kbd" aria-label="Up">↑</kbd><kbd class="search-kbd" aria-label="Down">↓</kbd> Navigate</span>
+    <span class="search-dialog__hint search-dialog__hint--desktop"><kbd class="search-kbd">Enter</kbd> Open</span>
     <button class="search-dialog__hint search-dialog__close" type="button"><kbd class="search-kbd">Esc</kbd> Close</button>
     <a class="search-dialog__all" href="/search" hidden><span></span> <span aria-hidden="true">→</span></a>
   </div>
 </dialog>
 <template><a class="search-option" role="option" tabindex="-1" aria-selected="false"><span class="search-option__title"></span><span class="search-option__meta"></span><span class="search-option__excerpt"></span></a></template>`;
 
-/* On document, not in <head>: ClientRouter replaces the head on every page.
-   Module scope runs once per visit, so nothing here can bind twice. */
+/* On document, not in <head>: ClientRouter replaces the head on every page. */
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(css);
 document.adoptedStyleSheets.push(sheet);
 
-/* As in the photography lightbox: the padding stands in for the scrollbar. */
 const lockScroll = () => {
   const scrollbar = window.innerWidth - document.documentElement.clientWidth;
   document.documentElement.style.overflow = "hidden";
@@ -66,6 +65,8 @@ const createDialog = () => {
   let shownQuery = "";
   let timer = 0;
   let latest = 0;
+  let opener: HTMLElement | null = null;
+  let navigating = false;
 
   const select = (index: number) => {
     options[active]?.setAttribute("aria-selected", "false");
@@ -120,9 +121,8 @@ const createDialog = () => {
     }
   };
 
-  /* Leaving for another page: no exit motion over the swap. */
   const leave = () => {
-    delete dialog.dataset.motion;
+    navigating = true;
     dialog.close();
   };
 
@@ -194,10 +194,16 @@ const createDialog = () => {
   dialog.addEventListener("close", () => {
     window.visualViewport?.removeEventListener("resize", fitViewport);
     unlockScroll();
+    if (!navigating && opener?.isConnected) {
+      opener.focus();
+    }
+    navigating = false;
+    opener = null;
   });
 
-  return (animate: boolean) => {
-    dialog.toggleAttribute("data-motion", animate);
+  return () => {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    navigating = false;
     fitViewport();
     window.visualViewport?.addEventListener("resize", fitViewport);
     lockScroll();
@@ -209,8 +215,7 @@ const createDialog = () => {
   };
 };
 
-let open: ((animate: boolean) => void) | undefined;
-let openedBefore = false;
+let open: (() => void) | undefined;
 
 /* The dialog leaves with the page's <body>; the next page builds its own. */
 document.addEventListener("astro:before-swap", () => {
@@ -218,7 +223,7 @@ document.addEventListener("astro:before-swap", () => {
   open = undefined;
 });
 
-/* Only the first opening of a visit animates: after that Cmd+K is a reflex. */
+/* Instant open and close (0ms) per approved spec §6 & motion sheet §5. */
 export const openSearchDialog = () => {
   const current = document.querySelector<HTMLDialogElement>(".search-dialog[open]");
   if (current) {
@@ -226,6 +231,5 @@ export const openSearchDialog = () => {
     return;
   }
   open ??= createDialog();
-  open(!openedBefore);
-  openedBefore = true;
+  open();
 };

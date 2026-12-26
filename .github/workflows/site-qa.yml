@@ -10,6 +10,7 @@ on:
       - "scripts/resume-check.mjs"
       - "scripts/resume-pdf.mjs"
       - "scripts/resume-inputs.test.mjs"
+      - "scripts/shell.test.mjs"
       - "scripts/lib/resume-inputs.mjs"
       - "package.json"
       - "package-lock.json"
@@ -24,6 +25,7 @@ on:
       - "scripts/resume-check.mjs"
       - "scripts/resume-pdf.mjs"
       - "scripts/resume-inputs.test.mjs"
+      - "scripts/shell.test.mjs"
       - "scripts/lib/resume-inputs.mjs"
       - "package.json"
       - "package-lock.json"
@@ -46,6 +48,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
       - name: Run site QA
         run: npm run qa:site
