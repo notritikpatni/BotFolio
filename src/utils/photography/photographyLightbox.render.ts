@@ -182,7 +182,7 @@ export function createLightboxRenderer({
 
   const renderImage = (
     index: number,
-    options: { instant?: boolean; forceReload?: boolean } = {},
+    options: { instant?: boolean; forceReload?: boolean; previewSrc?: string } = {},
   ) => {
     const image = images[index];
     if (!image) return;
@@ -245,10 +245,10 @@ export function createLightboxRenderer({
 
     placeholderElement.width = image.width;
     placeholderElement.height = image.height;
-    placeholderElement.src = image.thumbSrc;
+    placeholderElement.src = options.previewSrc || image.thumbSrc;
     placeholderElement.hidden = false;
     placeholderElement.classList.add("is-visible");
-    loadingElement.hidden = false;
+    loadingElement.hidden = Boolean(options.previewSrc);
 
     const onReady = (event: Event) => {
       imageElement.removeEventListener("load", onReady);

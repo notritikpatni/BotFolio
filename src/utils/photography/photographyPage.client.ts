@@ -37,12 +37,16 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
   );
   if (links.length === 0) return;
 
+  const catBar = root.querySelector<HTMLElement>(".cat-bar");
+  const header = document.querySelector<HTMLElement>(".base-layout__header");
+
   const sectionIds = links
     .map((link) => link.getAttribute("href")?.replace(/^#/, "") ?? "")
     .filter(Boolean);
   const sections = sectionIds
     .map((id) => document.getElementById(id))
     .filter((el): el is HTMLElement => Boolean(el));
+  if (sections.length === 0) return;
 
   const setActive = (id: string) => {
     for (const link of links) {
@@ -56,10 +60,53 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
     }
   };
 
+  /* Measure live sticky header + category bar height so anchor scroll targets,
+     sticky bar offset, and active-section highlighting stay accurate at 200% text. */
+  const measureStickyHeights = () => {
+    const headerH = header?.offsetHeight ?? 70;
+    const barH = catBar?.offsetHeight ?? 56;
+    document.documentElement.style.setProperty("--header-h", `${headerH}px`);
+    root.style.setProperty("--gal-bar-h", `${barH}px`);
+    return { headerH, barH, total: headerH + barH };
+  };
+
+  const syncActiveFromScroll = () => {
+    const { total } = measureStickyHeights();
+    const atBottom =
+      window.scrollY > 0 &&
+      window.scrollY + window.innerHeight >=
+        document.documentElement.scrollHeight - 4;
+    if (atBottom) {
+      setActive(sections[sections.length - 1].id);
+      return;
+    }
+
+    const threshold = total + 40;
+    let currentId = sections[0].id;
+    for (const sec of sections) {
+      if (sec.getBoundingClientRect().top <= threshold) {
+        currentId = sec.id;
+      } else {
+        break;
+      }
+    }
+    setActive(currentId);
+  };
+
+  let rafId = 0;
+  const scheduleSync = () => {
+    if (rafId) return;
+    rafId = window.requestAnimationFrame(() => {
+      rafId = 0;
+      syncActiveFromScroll();
+    });
+  };
+
   for (const link of links) {
     link.addEventListener(
       "click",
       () => {
+        measureStickyHeights();
         const id = link.getAttribute("href")?.replace(/^#/, "");
         if (id) setActive(id);
       },
@@ -67,35 +114,18 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
     );
   }
 
-  if (typeof IntersectionObserver !== "function" || sections.length === 0) {
-    return;
-  }
-
-  const visibleRatios = new Map<string, number>();
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        visibleRatios.set(
-          entry.target.id,
-          entry.isIntersecting ? entry.intersectionRatio : 0,
-        );
-      }
-      let bestId = "";
-      let bestScore = -1;
-      for (const id of sectionIds) {
-        const score = visibleRatios.get(id) ?? 0;
-        if (score > bestScore && score > 0) {
-          bestScore = score;
-          bestId = id;
-        }
-      }
-      if (bestId) setActive(bestId);
+  window.addEventListener("scroll", scheduleSync, { passive: true, signal });
+  window.addEventListener("resize", scheduleSync, { passive: true, signal });
+  window.addEventListener("hashchange", scheduleSync, { signal });
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
     },
-    { rootMargin: "-140px 0px -55% 0px", threshold: [0, 0.1, 0.25, 0.5] },
+    { once: true },
   );
 
-  for (const sec of sections) observer.observe(sec);
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  syncActiveFromScroll();
 }
 
 function initGalleryPage(): (() => void) | undefined {
@@ -158,19 +188,6 @@ function initGalleryPage(): (() => void) | undefined {
 
       const index = Number(trigger.getAttribute("data-gallery-index"));
       if (Number.isNaN(index)) return;
-
-      if (trigger instanceof HTMLAnchorElement) {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        ) {
-          return;
-        }
-        event.preventDefault();
-      }
 
       const instant =
         event.detail === 0 ||

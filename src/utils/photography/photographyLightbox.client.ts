@@ -122,7 +122,9 @@ export function initPhotographyLightbox(
   let activeAnimations: Animation[] = [];
   let closeSafetyTimer: number | undefined;
   let isClosingAnimated = false;
-  let swappingToNonModal = false;
+  /* Count of internal dialog.close() calls (modal->non-modal exit handoff or
+     re-open interrupt) whose queued async "close" events must be ignored. */
+  let ignoredCloseEvents = 0;
   let animGeneration = 0;
 
   const clearCloseTimer = () => {
@@ -161,11 +163,12 @@ export function initPhotographyLightbox(
   const clearGalleryLoading = (trigger: HTMLElement | null) => {
     trigger?.removeAttribute("aria-busy");
     dialog.removeAttribute("aria-busy");
-    for (const status of [statusElement, openStatusElement]) {
-      if (status) {
-        status.hidden = true;
-        status.textContent = "";
-      }
+    if (statusElement) {
+      statusElement.textContent = "";
+    }
+    if (openStatusElement) {
+      openStatusElement.hidden = true;
+      openStatusElement.textContent = "";
     }
   };
 
@@ -206,7 +209,7 @@ export function initPhotographyLightbox(
 
   const renderImage = (
     index: number,
-    options?: { instant?: boolean; forceReload?: boolean },
+    options?: { instant?: boolean; forceReload?: boolean; previewSrc?: string },
   ) => {
     zoom?.reset();
     renderFrame(index, options);
@@ -296,7 +299,7 @@ export function initPhotographyLightbox(
     const isFullscreen = isFullscreenActive();
     const label = isFullscreen ? "Exit full screen" : "Full screen";
     fullscreenToggle.setAttribute("aria-label", label);
-    fullscreenToggle.dataset.tooltip = label;
+    fullscreenToggle.title = label;
   };
 
   const setMetadataVisibility = (isVisible: boolean) => {
@@ -308,7 +311,7 @@ export function initPhotographyLightbox(
     metadataToggle.setAttribute("aria-expanded", String(isVisible));
     const label = isVisible ? "Hide metadata" : "Show metadata";
     metadataToggle.setAttribute("aria-label", label);
-    metadataToggle.dataset.tooltip = label;
+    metadataToggle.title = label;
 
     if (isVisible) {
       setChromeVisibility(true);
@@ -330,15 +333,34 @@ export function initPhotographyLightbox(
     return isRectVisible(rect) ? rect : null;
   };
 
-  const animateOpenFrom = (sourceRect: DOMRect) => {
+  /* Compute the image's exact resting box inside the stage from stage geometry
+     and natural aspect ratio so FLIP math never divides by an unloaded 2px box. */
+  const computeRestingRect = (index: number): DOMRect | null => {
+    const item = images[index];
+    if (!item || !stageElement) return null;
+    const sr = stageElement.getBoundingClientRect();
+    const cs = window.getComputedStyle(stageElement);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    const padB = parseFloat(cs.paddingBottom) || 0;
+    const availW = Math.max(0, sr.width - padL - padR);
+    const availH = Math.max(0, sr.height - padT - padB);
+    if (availW <= 0 || availH <= 0) return null;
+
+    const ar = item.width / item.height;
+    const fitH = Math.min(availH, availW / ar, item.height);
+    const fitW = fitH * ar;
+    const left = sr.left + padL + (availW - fitW) / 2;
+    const top = sr.top + padT + (availH - fitH) / 2;
+    return new DOMRect(left, top, fitW, fitH);
+  };
+
+  const animateOpenFrom = (sourceRect: DOMRect, index: number) => {
     if (typeof imageElement.animate !== "function") return;
 
-    const targetEl =
-      !placeholderElement.hidden && imageElement.classList.contains("is-swapping")
-        ? placeholderElement
-        : imageElement;
-    const targetRect = targetEl.getBoundingClientRect();
-    if (targetRect.width <= 0 || targetRect.height <= 0) return;
+    const targetRect = computeRestingRect(index);
+    if (!targetRect || targetRect.width <= 0 || targetRect.height <= 0) return;
 
     const dx =
       sourceRect.left +
@@ -348,9 +370,12 @@ export function initPhotographyLightbox(
       sourceRect.top +
       sourceRect.height / 2 -
       (targetRect.top + targetRect.height / 2);
-    const scale = Math.max(
-      0.1,
-      Math.min(sourceRect.width / targetRect.width, sourceRect.height / targetRect.height),
+    const scale = Math.min(
+      1.5,
+      Math.max(
+        0.1,
+        Math.min(sourceRect.width / targetRect.width, sourceRect.height / targetRect.height),
+      ),
     );
 
     const targets = [imageElement, placeholderElement];
@@ -431,10 +456,11 @@ export function initPhotographyLightbox(
     const gen = animGeneration;
 
     /* Drop modal inertness immediately so clicks on tiles behind go through
-       while the 200ms reverse FLIP animation finishes. */
-    swappingToNonModal = true;
+       while the 200ms reverse FLIP animation finishes. dialog.close() dispatches
+       its "close" event asynchronously, so increment ignoredCloseEvents to be
+       consumed inside the close handler. */
+    ignoredCloseEvents += 1;
     dialog.close();
-    swappingToNonModal = false;
     dialog.show();
 
     const startDx =
@@ -483,7 +509,7 @@ export function initPhotographyLightbox(
       ),
     );
 
-    trackAnimation(
+    const backdropAnim = trackAnimation(
       backdropElement.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: CLOSE_ZOOM_MS,
         easing: EASE_SHEET,
@@ -491,24 +517,31 @@ export function initPhotographyLightbox(
       }),
     );
 
-    for (const chromeEl of [topbarElement, captionElement]) {
+    const chromeAnims = [topbarElement, captionElement].map((chromeEl) =>
       trackAnimation(
         chromeEl.animate([{ opacity: 1 }, { opacity: 0 }], {
           duration: 100,
           easing: EASE_OUT,
           fill: "forwards",
         }),
-      );
-    }
+      ),
+    );
 
     const finalizeClose = () => {
       if (gen !== animGeneration) return;
       clearCloseTimer();
       isClosingAnimated = false;
       dialog.classList.remove("is-closing");
-      cancelRunningAnimations();
       if (dialog.open) {
         dialog.close();
+      }
+      /* Release fill:forwards effects after dialog is hidden so the next open starts clean. */
+      for (const anim of [imgAnim, backdropAnim, ...chromeAnims]) {
+        try {
+          anim.cancel();
+        } catch {
+          // Ignore already-cancelled animations.
+        }
       }
     };
 
@@ -522,9 +555,17 @@ export function initPhotographyLightbox(
         finalizeClose();
       });
 
-    void imgAnim.finished.then(finalizeClose).catch(() => {
-      // Cancelled by an interrupting open/Back/Escape.
-    });
+    /* Wait for the DOM "finish" events on both 200ms animations so neither is
+       cancelled prematurely in a microtask before finishing. */
+    let remaining = 2;
+    const onAnimFinish = () => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        finalizeClose();
+      }
+    };
+    imgAnim.addEventListener("finish", onAnimFinish, { once: true });
+    backdropAnim.addEventListener("finish", onAnimFinish, { once: true });
   };
 
   /* ─── Open / move / close ─────────────────────────────────────── */
@@ -540,9 +581,8 @@ export function initPhotographyLightbox(
     if (isClosingAnimated) {
       cancelRunningAnimations();
       if (dialog.open) {
-        swappingToNonModal = true;
+        ignoredCloseEvents += 1;
         dialog.close();
-        swappingToNonModal = false;
       }
     } else if (activeAnimations.length > 0) {
       cancelRunningAnimations();
@@ -561,8 +601,14 @@ export function initPhotographyLightbox(
       Boolean(options.instant) || prefersReducedMotion() || isKeyboardModality();
     const sourceRect = shouldInstant ? null : thumbRectFor(lastTrigger);
 
+    const sourceImg = lastTrigger?.querySelector<HTMLImageElement>("img");
+    const previewSrc =
+      sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0
+        ? sourceImg.currentSrc || sourceImg.src
+        : undefined;
+
     clearGalleryLoading(lastTrigger);
-    renderImage(index, { instant: shouldInstant });
+    renderImage(index, { instant: shouldInstant, previewSrc });
     setChromeVisibility(true);
     setMetadataVisibility(false);
     lockScroll();
@@ -570,7 +616,7 @@ export function initPhotographyLightbox(
     closeButton.focus({ preventScroll: true });
 
     if (sourceRect) {
-      animateOpenFrom(sourceRect);
+      animateOpenFrom(sourceRect, index);
     }
 
     if (historyMode === "push") {
@@ -879,7 +925,10 @@ export function initPhotographyLightbox(
   dialog.addEventListener(
     "close",
     () => {
-      if (swappingToNonModal) return;
+      if (ignoredCloseEvents > 0) {
+        ignoredCloseEvents -= 1;
+        return;
+      }
       cancelRunningAnimations();
       resetDrag();
       cancelChromeToggle();
@@ -930,10 +979,13 @@ export function initPhotographyLightbox(
       ownsHistoryEntry = window.history.state !== null;
 
       if (dialog.open) {
-        cancelRunningAnimations();
-        if (index !== state.activeIndex) {
-          renderImage(index, { instant: true });
+        /* Ignore popstate fired by Astro's navigate() for our own active frame
+           hash push so the open FLIP animation is never cancelled. */
+        if (index === state.activeIndex) {
+          return;
         }
+        cancelRunningAnimations();
+        renderImage(index, { instant: true });
         return;
       }
 

@@ -199,12 +199,24 @@ test("/photography renders newest-first gallery, undated hawk-eagles last in Bir
   const macroTitles = extractTileTitles(macroHtml);
   assert.deepEqual(macroTitles, ["Shield Bug on Yellow"]);
 
-  // Lightbox dialog + keyboard controls + autofocus Close
+  // Lightbox dialog + keyboard controls + autofocus Close + live status not hidden
   assert.match(mainHtml, /<dialog\b[^>]*data-gallery-dialog/i, "Lightbox <dialog> must exist");
   assert.match(mainHtml, /data-gallery-close[^>]*autofocus|autofocus[^>]*data-gallery-close/i, "Lightbox close button must have autofocus");
   assert.match(mainHtml, /data-gallery-prev/i, "Lightbox must have previous button");
   assert.match(mainHtml, /data-gallery-next/i, "Lightbox must have next button");
   assert.match(mainHtml, /data-gallery-metadata-toggle/i, "Lightbox must have metadata toggle");
+  assert.ok(!mainHtml.includes("data-tooltip="), "/photography must not leave unused data-tooltip attributes");
+  const statusTag = mainHtml.match(/<p\b[^>]*data-gallery-status[^>]*>/i)?.[0] ?? "";
+  assert.ok(statusTag && !/(?:^|\s)hidden(?:\s|=|>|\/)/i.test(statusTag), "Lightbox live status element must not carry hidden");
+
+  // Valid HTML5: tile buttons contain phrasing content only (no <div> or <h3> inside <button>)
+  for (const match of mainHtml.matchAll(/<button\b[^>]*class=["'][^"']*shot-btn[^"']*["'][^>]*>([\s\S]*?)<\/button>/gi)) {
+    assert.doesNotMatch(
+      match[1],
+      /<(?:div|h[1-6]|section|article|figure|p)\b/i,
+      "Gallery tile <button> must contain phrasing content only",
+    );
+  }
 
   assertA11yBasics("/photography", html);
   assertCopyHygiene("/photography", mainText, html);
@@ -311,5 +323,20 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
     allCss,
     /@media\s*\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)\s*\{[^}]*\.lb-btn:active[^{]*\{transform:scale\(\.?97\)/,
     "Lightbox button :active scale must be gated behind prefers-reduced-motion: no-preference",
+  );
+  assert.match(
+    allCss,
+    /\.photography__lightbox-stage\{[^}]*grid-template:minmax\(0,1fr\)\/minmax\(0,1fr\)/,
+    "Lightbox stage must constrain image box with minmax(0,1fr) grid-template",
+  );
+  assert.match(
+    allCss,
+    /\.col-head\s+\.col-title\{[^}]*font-family:var\(--font-mono\)/,
+    "Coding section labels must outrank :root h2 with IBM Plex Mono",
+  );
+  assert.match(
+    allCss,
+    /\.photography__metadata-head\s+\.photography__metadata-title\{[^}]*font-family:var\(--font-mono\)/,
+    "Metadata heading must outrank :root h3 with IBM Plex Mono",
   );
 });

@@ -222,12 +222,12 @@ const pageLead =
                     aria-haspopup="dialog"
                     aria-label={`Open ${image.title} in gallery view`}
                   >
-                    <div class="aperture">
+                    <span class="aperture">
                       <span class="brk brk-tl" aria-hidden="true"></span>
                       <span class="brk brk-tr" aria-hidden="true"></span>
                       <span class="brk brk-bl" aria-hidden="true"></span>
                       <span class="brk brk-br" aria-hidden="true"></span>
-                      <div class="aperture-frame">
+                      <span class="aperture-frame">
                         <Image
                           class="aperture-img"
                           src={image.asset}
@@ -240,30 +240,30 @@ const pageLead =
                           fetchpriority={isLcp ? "high" : "auto"}
                           decoding={isLcp ? "sync" : "async"}
                         />
-                      </div>
-                    </div>
+                      </span>
+                    </span>
+                  </button>
 
-                    <div class="tile-cap">
-                      <div
-                        class:list={[
-                          "tile-head",
-                          { "tile-head--no-exif": image.exifParts.length === 0 },
-                        ]}
-                      >
-                        <h3 class="tile-title">{image.title}</h3>
-                        {image.dateDisplay && (
-                          <span class="tile-date">{image.dateDisplay}</span>
-                        )}
-                      </div>
-                      {image.exifParts.length > 0 && (
-                        <div class="tile-exif">
-                          {image.exifParts.map((part) => (
-                            <span>{part}</span>
-                          ))}
-                        </div>
+                  <div class="tile-cap">
+                    <div
+                      class:list={[
+                        "tile-head",
+                        { "tile-head--no-exif": image.exifParts.length === 0 },
+                      ]}
+                    >
+                      <h3 class="tile-title">{image.title}</h3>
+                      {image.dateDisplay && (
+                        <span class="tile-date">{image.dateDisplay}</span>
                       )}
                     </div>
-                  </button>
+                    {image.exifParts.length > 0 && (
+                      <div class="tile-exif">
+                        {image.exifParts.map((part) => (
+                          <span>{part}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </li>
               );
             })}

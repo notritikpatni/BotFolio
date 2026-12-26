@@ -2,15 +2,13 @@
    Gallery (/photography): Approved Flow 4 Doop frames.
    Light theme renders directly on the light page ground with zero mats;
    contact-sheet viewfinder brackets frame each photograph at its natural
-   aspect ratio. Container queries use em breakpoints so 125%-200% text-only
-   scaling drops cleanly to single-column with zero overflow or clipping.
+   aspect ratio. Sheet variables live on .sheet-grid (a descendant of the
+   .gallery-page query container) so em container queries apply cleanly at
+   tablet/mobile widths and 125%-200% text scaling.
    ========================================================================== */
 
 .gallery-page {
   container-type: inline-size;
-  --sheet-row-h: 19rem;
-  --sheet-gap-y: 2rem;
-  --sheet-gap-x: 1.25rem;
 }
 
 .gal-hero {
@@ -168,7 +166,9 @@
 
 .gal-section {
   padding-block: 2.75rem 0.75rem;
-  scroll-margin-top: calc(var(--header-h, 70px) + 4.5rem);
+  /* BaseLayout sets scroll-padding-block-start: var(--header-h); add only the
+     sticky category bar height here so anchor jumps land directly below it. */
+  scroll-margin-top: calc(var(--gal-bar-h, 56px) + 0.5rem);
 
   & + .gal-section {
     margin-block-start: 2.25rem;
@@ -215,8 +215,13 @@
 
 /* Justified contact-sheet rows: flex-grow = aspect ratio keeps images in each
    row aligned in height without cropping; ::after prevents lone last tiles
-   from stretching full width. */
+   from stretching full width. Variables sit here (not on the query container)
+   so @container rules override them cleanly. */
 .sheet-grid {
+  --sheet-row-h: 19rem;
+  --sheet-gap-y: 2rem;
+  --sheet-gap-x: 1.25rem;
+
   display: flex;
   flex-wrap: wrap;
   gap: var(--sheet-gap-y) var(--sheet-gap-x);
@@ -231,11 +236,18 @@
 }
 
 .plate-tile {
+  position: relative;
   flex: var(--ar) 1 calc(var(--ar) * var(--sheet-row-h));
   min-inline-size: min(100%, 13rem);
   max-inline-size: 100%;
   display: flex;
   flex-direction: column;
+  border-radius: var(--radius-xs);
+
+  &:has(.shot-btn:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
 }
 
 .shot-btn {
@@ -249,10 +261,24 @@
   text-align: left;
   cursor: pointer;
   transition: transform var(--dur-press) var(--ease-out);
+
+  /* Stretched hit area makes the sibling caption clickable while keeping
+     valid phrasing-only content inside <button>. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
 }
 
 .aperture {
   position: relative;
+  display: block;
   padding: 6px;
 }
 
@@ -296,6 +322,7 @@
 }
 
 .aperture-frame {
+  display: block;
   inline-size: 100%;
   aspect-ratio: var(--ar);
   overflow: hidden;
@@ -424,7 +451,12 @@
   font-family: var(--font-mono);
   font-size: 0.875rem;
   color: var(--color-text-muted);
-  overflow-wrap: break-word;
+  white-space: nowrap;
+  overflow-wrap: normal;
+
+  span {
+    overflow-wrap: normal;
+  }
 }
 
 /* Proposed hover motion (strictly fine-pointer) and press scale (non-keyboard, motion-safe). */
@@ -434,7 +466,7 @@
     background: var(--color-press-bg);
   }
 
-  .shot-btn:hover {
+  .plate-tile:has(.shot-btn:hover) {
     .brk-tl {
       transform: translate(-4px, -4px);
     }
@@ -486,7 +518,7 @@
     transition: none;
   }
 
-  .shot-btn:hover {
+  .plate-tile:has(.shot-btn:hover) {
     .brk-tl,
     .brk-tr,
     .brk-bl,
@@ -506,29 +538,24 @@
 
 /* Tablet tier (<= 60em container, e.g. 768px viewport = 44em inner) */
 @container (max-width: 60em) {
-  .gallery-page {
-    --sheet-row-h: 14.5rem;
-  }
-
   .gal-hero {
     .gal-hero__title {
       font-size: 2.625rem;
     }
   }
 
+  .sheet-grid {
+    --sheet-row-h: 12.5rem;
+    --sheet-gap-x: 1rem;
+  }
+
   .plate-tile {
-    min-inline-size: min(100%, 11rem);
+    min-inline-size: min(100%, 10rem);
   }
 }
 
 /* Mobile tier (<= 40em container, e.g. 390px viewport = 21.875em inner) */
 @container (max-width: 40em) {
-  .gallery-page {
-    --sheet-row-h: 12.5rem;
-    --sheet-gap-y: 1.5rem;
-    --sheet-gap-x: 0.875rem;
-  }
-
   .gal-hero {
     padding-block: 1.75rem 1.25rem;
 
@@ -581,8 +608,14 @@
     font-size: 1.75rem;
   }
 
+  .sheet-grid {
+    --sheet-row-h: 11.5rem;
+    --sheet-gap-y: 1.5rem;
+    --sheet-gap-x: 0.875rem;
+  }
+
   .plate-tile {
-    min-inline-size: min(100%, 8.75rem);
+    min-inline-size: min(100%, 8.5rem);
   }
 
   .tile-title {
@@ -595,7 +628,7 @@
   }
 
   .gal-cta-btn {
-    padding: 0.875rem 1rem;
+    padding: 14px 16px;
   }
 
   .gal-cta-label {
@@ -622,5 +655,14 @@
   .plate-tile {
     flex: 1 1 100%;
     min-inline-size: 100%;
+  }
+
+  /* Compact horizontal padding in px keeps @ritikpatni_ on one unbroken line at 320px/200% text. */
+  .gal-cta-btn {
+    padding: 12px 10px;
+  }
+
+  .gal-cta-handle {
+    gap: 4px;
   }
 }

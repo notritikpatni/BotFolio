@@ -199,9 +199,9 @@
     }
   }
 
-  /* Shift the Next edge collar clear of the 340px metadata side panel on desktop. */
+  /* Shift the Next edge collar clear of the docked metadata side panel on desktop. */
   .photography__lightbox-shell[data-metadata-visible="true"] .lb-edge-anchor--next {
-    inset-inline-end: calc(340px + 1rem);
+    inset-inline-end: calc(min(21.25rem, 42vw) + 1rem);
   }
 }
 
@@ -260,6 +260,7 @@
 
 .photography__lightbox-stage {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   box-sizing: border-box;
   inline-size: 100%;
@@ -296,6 +297,8 @@
 .photography__lightbox-placeholder {
   grid-area: 1 / 1;
   display: block;
+  min-inline-size: 0;
+  min-block-size: 0;
   max-inline-size: 100%;
   max-block-size: 100%;
   inline-size: auto;

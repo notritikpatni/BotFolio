@@ -1,12 +1,14 @@
 /* ==========================================================================
    Lightbox metadata drawer: Approved Flow 4 Lightbox Open frames.
-   Desktop (>= 64rem): docked 340px right panel beside the stage.
-   Tablet/mobile (< 64rem): bottom overlay sheet over dimmed scrim.
-   Closed panel carries hidden + inert so keyboard Tab order skips it cleanly.
+   Desktop (>= 64rem): docked right panel (21.25rem capped at 42vw) beside
+   the stage. Tablet/mobile (< 64rem): full-body-height overlay sheet over
+   dimmed scrim. Uses container queries in em so 125%-200% text scaling
+   stacks dt/dd cleanly with zero mid-word breaks.
    ========================================================================== */
 
 .photography__metadata {
-  inline-size: 340px;
+  container-type: inline-size;
+  inline-size: min(21.25rem, 42vw);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -49,7 +51,7 @@
     inset-inline: 0;
     inset-block-end: 0;
     inline-size: 100%;
-    max-block-size: 72%;
+    max-block-size: 100%;
     border-inline-start: none;
     border-top: 1px solid var(--lb-rule-strong);
     padding: 1.125rem 1.125rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
@@ -58,24 +60,32 @@
 
 .photography__metadata-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
   padding-block-end: 0.75rem;
   border-bottom: 1px solid var(--lb-rule);
-}
 
-.photography__metadata-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--lb-muted);
+  /* (0,2,0) beats field-notes.scss :root h3 EB Garamond default. */
+  .photography__metadata-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--lb-muted);
+    overflow-wrap: break-word;
+
+    span {
+      overflow-wrap: break-word;
+    }
+  }
 }
 
 .photography__metadata-content {
@@ -113,16 +123,18 @@
   &[hidden] {
     display: none;
   }
-}
 
-.photography__metadata-subtitle {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--lb-muted);
+  .photography__metadata-subtitle {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--lb-muted);
+    overflow-wrap: break-word;
+  }
 }
 
 .photography__metadata-tags {
@@ -134,14 +146,15 @@
 .lb-tag {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2rem;
-  padding: 0.25rem 0.625rem;
+  min-block-size: var(--lb-target);
+  padding: 0.25rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--lb-muted) 58%, var(--lb-bg));
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--lb-ink) 10%, var(--lb-bg));
   color: var(--lb-ink);
   font-family: var(--font-mono);
   font-size: 0.875rem;
+  overflow-wrap: break-word;
   cursor: pointer;
   transition:
     background-color var(--dur-hover) var(--ease-hover),
@@ -152,10 +165,6 @@
     background: var(--lb-ink);
     color: var(--lb-bg);
     border-color: var(--lb-ink);
-  }
-
-  @media (pointer: coarse) {
-    min-block-size: var(--lb-target);
   }
 }
 
@@ -182,6 +191,23 @@
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
+  }
+}
+
+/* Stack key/value metadata rows when the drawer is narrow in em terms (e.g.
+   125%-200% text scaling) while preserving the approved 2-column layout at 100%. */
+@container (max-width: 17.5em) {
+  .photography__metadata-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+
+    dd {
+      margin-block-end: 0.625rem;
+    }
+
+    dd:last-child {
+      margin-block-end: 0;
+    }
   }
 }
 

@@ -99,7 +99,8 @@
   margin-block-end: 0.25rem;
 }
 
-.col-title {
+/* (0,2,0) beats field-notes.scss :root h2 EB Garamond default. */
+.col-head .col-title {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 0.875rem;
