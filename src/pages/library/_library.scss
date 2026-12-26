@@ -805,18 +805,6 @@
   }
 }
 
-@container (max-width: 24em) {
-  .fact-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-  }
-
-  .rstats-bar-row {
-    grid-template-columns: auto minmax(2.5rem, 1fr) auto;
-    gap: 0.5rem;
-  }
-}
-
 /* Responsive: mobile (<= 44rem) */
 @media (max-width: 44rem) {
   .recent-band {
@@ -904,6 +892,19 @@
 
   .book-date {
     white-space: normal;
+  }
+}
+
+/* Stack fact rows only under text zoom (390px=21.9em and 320px=17.5em stay 2-col at 100%) */
+@container (max-width: 17em) {
+  .fact-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .rstats-bar-row {
+    grid-template-columns: auto minmax(2.5rem, 1fr) auto;
+    gap: 0.5rem;
   }
 }
 

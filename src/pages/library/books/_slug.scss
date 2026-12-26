@@ -375,13 +375,6 @@
   }
 }
 
-@container (max-width: 24em) {
-  .fact-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-  }
-}
-
 /* Mobile (<= 44rem) */
 @media (max-width: 44rem) {
   .book-hero {
@@ -425,8 +418,16 @@
 /* Compact 320px */
 @media (max-width: 22.5rem) {
   .fact-row {
-    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(6rem, 40%)) minmax(0, 1fr);
     gap: 0.5rem;
+  }
+}
+
+/* Stack fact rows only under text zoom (390px=21.9em and 320px=17.5em stay 2-col at 100%) */
+@container (max-width: 17em) {
+  .fact-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
   }
 }
 

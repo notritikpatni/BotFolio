@@ -110,8 +110,8 @@
 /* Library list <-> Book page cover morph (docs/redesign/motion.md §3):
    Disable UA width/height group morph and drive ::view-transition-old/new(book-cover)
    with transform + opacity WAAPI (450ms open, 350ms Back). Incoming book page text
-   fades in early (20ms delay over 200ms) so it overlaps the outgoing fade with no
-   blank gap. */
+   fades in from 0ms over 200ms while outgoing page-content stays viewport-anchored
+   and fades out over 140ms so no blank gap appears. */
 ::view-transition-group(book-cover) {
   animation: none;
 }

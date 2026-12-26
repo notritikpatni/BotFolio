@@ -26,6 +26,8 @@ const EASE_FADE = "cubic-bezier(0.22, 1, 0.36, 1)";
 let bound = false;
 let glideSeq = 0;
 let pending: PendingCoverGlide | null = null;
+let activeViewTransition: ViewTransition | null = null;
+let activeSafetyTimer: number | null = null;
 let activeAnimations: Animation[] = [];
 
 const normalizePath = (pathname: string) => pathname.replace(/\/$/, "") || "/";
@@ -79,12 +81,41 @@ const cancelActiveAnimations = () => {
   activeAnimations = [];
 };
 
+const clearSafetyTimer = () => {
+  if (activeSafetyTimer !== null) {
+    window.clearTimeout(activeSafetyTimer);
+    activeSafetyTimer = null;
+  }
+};
+
+const skipRunningTransition = (vt?: ViewTransition | null) => {
+  const target = vt ?? activeViewTransition;
+  if (!target) return;
+  if (target === activeViewTransition) {
+    activeViewTransition = null;
+  }
+  try {
+    target.skipTransition();
+  } catch {
+    // Ignore already-finished or skipped ViewTransition.
+  }
+};
+
 const resetGlide = () => {
   glideSeq += 1;
+  clearSafetyTimer();
+  const pendingVt = pending?.viewTransition ?? null;
+  pending = null;
+  // End any in-flight ViewTransition BEFORE removing data-cover-glide or
+  // cancelling WAAPI animations so ::view-transition-new(page-content) never
+  // falls back to the default fade-in and restarts from opacity: 0.
+  skipRunningTransition(activeViewTransition);
+  if (pendingVt && pendingVt !== activeViewTransition) {
+    skipRunningTransition(pendingVt);
+  }
   cancelActiveAnimations();
   clearCoverNames(document);
   document.documentElement.removeAttribute("data-cover-glide");
-  pending = null;
 };
 
 /* Pre-apply /library?lang=...&highlights=1&notes=all onto incoming document BEFORE
@@ -257,6 +288,7 @@ export function bindBookCoverGlide() {
       pending.direction,
     );
     pending.viewTransition = swap.viewTransition;
+    activeViewTransition = swap.viewTransition ?? null;
   });
 
   document.addEventListener("astro:after-swap", () => {
@@ -264,14 +296,18 @@ export function bindBookCoverGlide() {
     pending = null;
     if (!current) return;
 
+    const vt = current.viewTransition;
     const cleanup = () => {
       if (current.id !== glideSeq) return;
+      clearSafetyTimer();
+      if (vt && activeViewTransition === vt) {
+        skipRunningTransition(vt);
+      }
       cancelActiveAnimations();
       clearCoverNames(document);
       document.documentElement.removeAttribute("data-cover-glide");
     };
 
-    const vt = current.viewTransition;
     const newEl = findVisibleCoverElement(document, current.slug);
     if (
       !vt ||
@@ -432,15 +468,16 @@ export function bindBookCoverGlide() {
             }),
           ];
         }
+
+        clearSafetyTimer();
+        activeSafetyTimer = window.setTimeout(cleanup, duration + 250);
       })
       .catch(() => {
         // Transition was skipped or interrupted; cleanup runs in finished.finally.
       });
 
-    const safetyTimer = window.setTimeout(cleanup, duration + 250);
     vt.finished
       .finally(() => {
-        window.clearTimeout(safetyTimer);
         cleanup();
       })
       .catch(() => {});
