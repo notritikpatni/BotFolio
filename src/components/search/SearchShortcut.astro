@@ -1,11 +1,23 @@
 ---
-/* Mounted once in BaseLayout. The dialog, its styles and the index load on the
-   first Cmd+K / Ctrl+K, so an ordinary visit pays for this listener only. */
+/* Mounted once in BaseLayout. The dialog, its styles and the Pagefind index load
+   on demand on first Cmd/Ctrl+K or header Search click; /search stays behind it
+   as the fallback when JS or <dialog> is unavailable. */
 ---
 <script>
   import { isApplePlatform, isSearchShortcut } from "../../utils/search/shortcut";
 
   const apple = isApplePlatform(navigator.userAgent);
+
+  const openOrFallback = () => {
+    if (typeof HTMLDialogElement === "undefined") {
+      window.location.assign("/search");
+      return;
+    }
+    import("../../utils/search/dialog.client").then(
+      ({ openSearchDialog }) => openSearchDialog(),
+      () => window.location.assign("/search"),
+    );
+  };
 
   document.addEventListener("keydown", (event) => {
     if (!isSearchShortcut(event, apple)) return;
@@ -13,9 +25,22 @@
     if (document.querySelector("dialog[open]:not(.search-dialog)")) return;
     event.preventDefault();
     if (event.repeat) return;
-    import("../../utils/search/dialog.client").then(
-      ({ openSearchDialog }) => openSearchDialog(),
-      () => window.location.assign("/search"),
-    );
+    openOrFallback();
   });
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      const trigger = target instanceof Element ? target.closest("[data-search-open]") : null;
+      if (!trigger) return;
+      if (document.querySelector("dialog[open]:not(.search-dialog)")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openOrFallback();
+    },
+    true,
+  );
 </script>

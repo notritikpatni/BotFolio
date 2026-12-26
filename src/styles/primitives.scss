@@ -10,14 +10,14 @@
 }
 
 .primitive-surface {
-  border: var(--surface-border) solid var(--line);
+  border: var(--surface-border) solid var(--color-border);
   border-radius: var(--surface-radius);
-  background: var(--bg-soft);
+  background: var(--color-surface);
   padding: var(--surface-padding);
 }
 
 .primitive-link {
-  color: var(--text);
+  color: var(--color-text);
   text-decoration: underline;
   text-decoration-thickness: var(--border-size-1);
   text-underline-offset: var(--size-relative-1);
@@ -32,9 +32,9 @@
 .primitive-chip {
   display: inline-flex;
   align-items: center;
-  font-size: var(--font-size-0);
-  font-weight: var(--font-weight-6);
-  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
 }
 
 .primitive-button {
@@ -42,34 +42,60 @@
   align-items: center;
   justify-content: center;
   gap: var(--size-1);
-  border: var(--surface-border) solid var(--line);
-  border-radius: var(--radius-2);
-  padding: var(--size-2) var(--size-3);
-  background: var(--bg-soft);
-  color: var(--text);
-  font-size: var(--font-size-1);
+  min-block-size: var(--spacing-target);
+  min-inline-size: var(--spacing-target);
+  border: 1px solid var(--color-accent-strong);
+  border-radius: var(--radius-xs);
+  padding: 0 var(--size-3);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
+  transition:
+    color var(--dur-hover) var(--ease-hover),
+    border-color var(--dur-hover) var(--ease-hover),
+    background-color var(--dur-hover) var(--ease-hover),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.primitive-button:active {
+  background: var(--color-press-bg);
+  transform: scale(0.97);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .primitive-button:hover {
-    border-color: var(--muted);
-    background: var(--bg);
+    border-color: var(--color-text);
+    background: var(--color-press-bg);
+  }
+}
+
+.primitive-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primitive-button {
+    transition: none;
+  }
+
+  .primitive-button:active {
+    transform: none;
   }
 }
 
 .primitive-input {
   inline-size: 100%;
-  border: var(--surface-border) solid var(--line);
-  border-radius: var(--radius-2);
+  min-block-size: var(--spacing-target);
+  border: 1px solid var(--color-accent-strong);
+  border-radius: var(--radius-xs);
   padding: var(--size-2) var(--size-3);
-  background: var(--bg);
-  color: var(--text);
-}
-
-.motion-reveal {
-  will-change: transform, opacity;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: max(16px, 1em);
 }
 
 /* Read by assistive tech, not shown. */

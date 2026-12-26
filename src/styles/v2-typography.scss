@@ -1,73 +1,66 @@
 /* ==========================================================================
-   Field Notes typography — Schibsted Grotesk headings, body + UI; Newsreader
-   italic metadata. Font tokens live in v2-tokens.scss; the heading weight /
-   tracking that wins in the cascade lives in field-notes.scss.
+   Typography: EB Garamond headings & editorial voice, Schibsted Grotesk body
+   & UI, IBM Plex Mono metadata & code, Tiro Devanagari Hindi for Devanagari.
    ========================================================================== */
 
-/* Display headlines — Newsreader */
 h1 {
-  font-family: var(--font-display);
-  font-size: clamp(2.6rem, 5.5vw, 4.4rem);
-  font-weight: 550;
-  letter-spacing: -0.015em;
+  font-family: var(--font-serif);
+  font-size: clamp(2.5rem, 5.5vw, 4rem);
+  font-weight: 400;
+  letter-spacing: -0.018em;
   line-height: 1.08;
-  font-variation-settings: "opsz" 72;
 }
 
-/* The only h2 size on the site: route styles must not set h2 font-size. */
 h2 {
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-size: var(--fs-h2);
-  font-weight: 530;
-  letter-spacing: -0.01em;
+  font-weight: 400;
+  letter-spacing: -0.012em;
   line-height: 1.18;
 }
 
 h3 {
-  font-family: var(--font-ui);
+  font-family: var(--font-serif);
   font-size: var(--fs-h3);
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: 400;
+  line-height: 1.3;
 }
 
 h4 {
-  font-family: var(--font-ui);
+  font-family: var(--font-sans);
   font-size: clamp(1rem, 1.5vw, 1.2rem);
   font-weight: 600;
   line-height: 1.4;
 }
 
-/* Body — generous leading */
 body,
 p,
 li {
   font-weight: 400;
-  line-height: 1.72;
+  line-height: 1.65;
 }
 
-/* Prose containers slightly larger */
 .prose p,
 .slug-prose p,
 .slug-prose li {
-  font-size: 1.16rem;
-  line-height: 1.78;
-  color: var(--text);
+  font-size: 1.125rem;
+  line-height: 1.74;
+  color: var(--color-text);
 }
 
-/* Metadata layer — Newsreader italic */
 .page-hero__meta,
 .blog-card-date,
 figure figcaption,
 .slug-hero-meta {
-  font-family: var(--font-meta);
-  font-style: italic;
-  font-size: 0.98rem;
-  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.875rem;
+  color: var(--color-text-subtle);
 }
 
-/* Dates & counts: tabular numerals */
 .blog-card-date,
 .slug-hero-meta,
-.library__note-meta {
+.library__note-meta,
+time {
   font-variant-numeric: tabular-nums;
 }

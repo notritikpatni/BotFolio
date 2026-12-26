@@ -11,6 +11,7 @@ import SunIcon from "./icons/SunIcon.astro";
 import MoonIcon from "./icons/MoonIcon.astro";
 import ZoomInIcon from "./icons/ZoomInIcon.astro";
 import ZoomOutIcon from "./icons/ZoomOutIcon.astro";
+import SearchIcon from "./icons/SearchIcon.astro";
 
 interface Props {
   name:
@@ -25,7 +26,8 @@ interface Props {
     | "sun"
     | "moon"
     | "zoom-in"
-    | "zoom-out";
+    | "zoom-out"
+    | "search";
   class?: string;
 }
 
@@ -44,6 +46,7 @@ const ICON_COMPONENTS = {
   moon: MoonIcon,
   "zoom-in": ZoomInIcon,
   "zoom-out": ZoomOutIcon,
+  search: SearchIcon,
 };
 
 const isKnownIcon = (value: string): value is keyof typeof ICON_COMPONENTS =>

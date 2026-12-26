@@ -25,10 +25,12 @@
     --line: #d2d4d2;
     --accent-start: #8a3216;
     --accent-text: #8a3216;
+    --font-display: var(--font-sans);
   }
 
   :root:has(.resume) {
     .base-layout__header,
+    .base-layout__nav-scrim,
     .base-layout__footer,
     .base-layout__skip-link,
     .resume__action {

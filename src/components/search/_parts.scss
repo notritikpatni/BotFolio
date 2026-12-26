@@ -1,7 +1,7 @@
 /* The field, highlight and key glyph shared by /search and the search dialog. */
 @mixin press {
   @media (prefers-reduced-motion: no-preference) {
-    &:active {
+    :root:not([data-input-modality="keyboard"]) &:active {
       transform: scale(0.97);
     }
   }
@@ -10,37 +10,48 @@
 .search-field {
   display: flex;
   align-items: center;
+  gap: 10px;
   max-inline-size: 54rem;
-  min-block-size: 3.375rem; /* the 44px clear button and its ring fit inside */
-  border: 1px solid var(--text-dim); /* --line is under 3:1 for a control edge */
-  border-radius: var(--radius-md);
-  background: var(--bg-soft);
+  min-block-size: 3.25rem;
+  padding: 4px 12px;
+  border: 1px solid var(--color-accent-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg);
 
   &:has(.search-field__input:focus-visible) {
-    outline: 2px solid var(--accent-start);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  &__icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    flex: none;
+    color: var(--color-text-subtle);
   }
 
   &__input {
     flex: 1;
     min-inline-size: 0;
-    block-size: 3.25rem;
+    block-size: 2.75rem;
     margin: 0;
-    padding: 0 0.25rem 0 1rem;
+    padding: 8px 0;
     border: 0;
     background: transparent;
-    color: var(--text);
-    caret-color: var(--accent-start);
+    color: var(--color-text);
+    caret-color: var(--color-accent);
+    font-family: inherit;
     font-size: max(16px, 1em);
+    line-height: 1.4;
     appearance: none;
+    -webkit-appearance: none;
 
-    /* The ring is on .search-field. */
     &:focus-visible {
       outline: none;
     }
 
     &::placeholder {
-      color: var(--text-dim);
+      color: var(--color-text-muted);
       opacity: 1;
     }
 
@@ -51,19 +62,21 @@
 
   &__clear {
     flex: none;
-    display: grid;
-    place-items: center;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    margin-inline-end: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--spacing-target);
+    block-size: var(--spacing-target);
     padding: 0;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     background: transparent;
-    color: var(--text-muted);
+    color: var(--color-text-muted);
     cursor: pointer;
     touch-action: manipulation;
-    transition: transform var(--dur-fast) var(--ease-out);
+    transition:
+      color var(--dur-hover) var(--ease-hover),
+      transform var(--dur-press) var(--ease-out);
     @include press;
 
     &[hidden] {
@@ -72,12 +85,12 @@
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        color: var(--accent-text);
+        color: var(--color-text);
       }
     }
 
     .base-layout &:focus-visible {
-      outline: 2px solid var(--accent-start);
+      outline: 2px solid var(--color-focus);
       outline-offset: 2px;
     }
 
@@ -90,9 +103,15 @@
 
 .search-mark {
   padding-inline: 0.12em;
-  border-block-end: 1px solid var(--accent-start); /* the wash alone is about 1.3:1 on the page */
-  background: var(--accent-wash);
-  color: var(--text);
+  border-block-end: 1px solid var(--color-accent);
+  background: var(--color-press-bg);
+  color: var(--color-text);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-field__clear {
+    transition: none;
+  }
 }

@@ -1,104 +1,206 @@
 /* ==========================================================================
-   Ledger design tokens — stone greys, rust accent.
-   Light-first: stone paper surfaces are the DEFAULT. Dark retained as a
-   scoped theme (photography gallery / explicit opt-in), not the site default.
-   Accent: single rust family — no gradients on paper surfaces.
+   Redesign design tokens (Approved Flow 0 Doop canvas).
+   Theme is visitor-owned (saved choice, then system preference).
+   Theme-independent tokens live on plain :root so responsive media queries
+   (like --gutter) win cleanly in both dark and light themes.
    ========================================================================== */
 
 :root {
-  /* Identity round 1 — Ledger (explore/identity-r1) */
-  --bg: #eeefed;
-  --bg-soft: #f8f8f7;
-  --bg-deep: #e2e3e0;
-  --text: #18191a;
-  --text-muted: #43474a;
-  --text-dim: #5b5f62;
-  --line: rgba(24, 25, 26, 0.18);
-  --accent-start: #a8401e;
-  --accent-end: #8a3216;
-  --accent-wash: #efc9b8;
-  --accent-text: #8a3216;
-
-  /* Gradient assets retained for compat; both ends are rust, so these read as
-     a flat rust rule on paper */
-  --gradient-underline: linear-gradient(90deg, var(--accent-start), var(--accent-end));
-  --gradient-hero: none;
-  --gradient-border: linear-gradient(135deg, var(--accent-start), var(--accent-end));
-
   /* Radii */
+  --radius-xs: 2px;
   --radius-sm: 4px;
-  --radius-md: 6px;
+  --radius-md: 4px;
   --radius-round: 999px;
 
-  /* Layout */
-  --layout-max-width: 75rem;
-  --content-max: 60rem; /* shared measure: heroes + sections share one left edge */
-  --layout-padding: clamp(1rem, 3vw, 1.5rem);
-  /* The one content edge: header, main and footer containers inset by this
-     gutter and nothing inside them adds its own inline padding. */
-  --gutter: clamp(1rem, 3vw, 2rem);
+  /* Spacing & gutters */
+  --spacing-target: 44px;
+  --spacing-gutter-compact: 16px;
+  --spacing-gutter-mobile: 20px;
+  --spacing-gutter-tablet: 32px;
+  --spacing-gutter-desktop: 64px;
 
-  /* Page-level stacking. Components stack locally with small values (cards
-     1 and 2); the lightbox is a modal <dialog> in the top layer, so its internal
-     z-indexes never compete with these. */
+  --layout-max-width: 80rem;
+  --content-max: 60rem;
+  --layout-padding: clamp(1rem, 3vw, 1.5rem);
+  --gutter: var(--spacing-gutter-desktop);
+
+  /* Stacking */
   --z-sticky: 50;
   --z-overlay: 90;
 
-  /* Type ramp (font-size only). Display = the home statement; H1 = page
-     titles; H2 = the single section-heading size, used by every h2. */
+  /* Self-hosted font stacks */
+  --font-sans: "Schibsted Grotesk Variable", "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --font-deva: "Tiro Devanagari Hindi", serif;
+
+  /* Type ramp */
   --fs-display: clamp(2.3rem, 5.4vw, 4.9rem);
   --fs-display-sm: clamp(2.1rem, 9.6vw, 3rem);
   --fs-h1: clamp(2.5rem, 6vw, 4rem);
   --fs-h2: clamp(1.5rem, 2.4vw, 1.875rem);
   --fs-h3: clamp(1.05rem, 1.8vw, 1.35rem);
-
-  /* Borders */
-  --border-light: 1px solid var(--line);
-
-  /* Open Props → Field Notes aliases */
-  --muted: var(--text-dim);
-  --link: var(--accent-start);
-  --surface-1: var(--bg-soft);
-  --surface-2: var(--bg-soft);
-  --surface-3: var(--bg-deep);
-  --surface-border: 1px;
-  /* FIX: referenced by %surface-card / .primitive-surface but never defined → cards lost radius + padding */
-  --surface-radius: var(--radius-md);
-  --surface-padding: var(--size-4);
-  /* FIX: referenced by %prose / %page-title / focus outline but never defined */
   --fs-heading: var(--font-size-5);
+  --fs-subheading: 1.25rem;
   --fs-content: var(--font-size-2);
   --fs-code: var(--font-size-1);
   --prose-max-width: 60ch;
-  --accent: var(--accent-start);
-  /* Schibsted Grotesk = headings, body and UI (newsprint grotesque).
-     Newsreader italic = the metadata voice: dates, counts, EXIF, labels,
-     like notes in a field journal. Always set it with font-style: italic.
-     --font-mono is the system stack, for code only (nothing downloaded). */
-  --font-body: "Schibsted Grotesk Variable", "Schibsted Grotesk", "Helvetica Neue", system-ui, sans-serif;
-  --font-display: "Schibsted Grotesk Variable", "Schibsted Grotesk", "Helvetica Neue", system-ui, sans-serif;
-  --font-sans: var(--font-body);
-  --font-ui: var(--font-body);
-  --font-meta: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
-  --font-devanagari: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --fs-subheading: 1.25rem;
   --font-weight-6: 500;
+
+  /* Legacy aliases (keep existing page bodies readable on the new palette) */
+  --bg: var(--color-bg);
+  --bg-soft: var(--color-surface);
+  --bg-deep: var(--color-bg-deep);
+  --text: var(--color-text);
+  --text-muted: var(--color-text-muted);
+  --text-dim: var(--color-text-subtle);
+  --line: var(--color-border);
+  --accent-start: var(--color-accent);
+  --accent-end: var(--color-accent-strong);
+  --accent-wash: var(--color-press-bg);
+  --accent-text: var(--color-accent);
+  --accent: var(--color-accent);
+  --muted: var(--color-text-subtle);
+  --link: var(--color-accent);
+  --border-light: 1px solid var(--color-border);
+
+  --gradient-underline: linear-gradient(90deg, var(--color-accent), var(--color-accent-strong));
+  --gradient-hero: none;
+  --gradient-border: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
+
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface);
+  --surface-3: var(--color-bg-deep);
+  --surface-border: 1px;
+  --surface-radius: var(--radius-sm);
+  --surface-padding: var(--size-4);
+
+  --font-body: var(--font-sans);
+  --font-display: var(--font-serif);
+  --font-ui: var(--font-sans);
+  --font-meta: var(--font-serif);
+  --font-devanagari: var(--font-deva);
 }
 
-/* Dark theme — scoped (photography gallery / explicit opt-in).
-   Warm charcoal; moss tuned brighter for AA on dark. */
+/* Dark theme palette (forest ground, warm sand ink, paper contact plate) */
+:root,
 :root[data-theme="dark"],
 [data-theme="dark"] {
-  --bg: #141516;
-  --bg-soft: #1b1d1e;
-  --bg-deep: #0d0e0f;
-  --text: #ebebe8;
-  --text-muted: #b0b2b1;
-  --text-dim: #919493;
-  --line: rgba(235, 235, 232, 0.12);
-  --accent-start: #ef8f68;
-  --accent-end: #d97650;
-  --accent-wash: #3a2219;
-  --accent-text: #f4a888;
+  --color-bg: #11150f;
+  --color-bg-deep: #0c100b;
+  --color-bg-mat: #050405;
+  --color-surface: #1a1f17;
+  --color-paper: #e8dacf;
+  --color-paper-soft: #f3eae2;
+
+  --color-text: #e8dacf;
+  --color-text-muted: #caaa90;
+  --color-text-subtle: #b58b66;
+  --color-paper-text: #050405;
+  --color-paper-body: #11150f;
+  --color-paper-muted: #372b1e;
+  --color-paper-subtle: #403b2a;
+
+  --color-accent: #caaa90;
+  --color-accent-strong: #b58b66;
+  --color-border: #4a4b37;
+  --color-border-strong: #725946;
+  --color-border-paper: #9d7d64;
+
+  --color-btn-primary-bg: #e8dacf;
+  --color-btn-primary-fg: #050405;
+  --color-btn-primary-hover: #caaa90;
+
+  --color-press-bg: #242a1f;
+  --color-press-paper-bg: #d9c5b4;
+  --color-scrim: rgba(5, 4, 5, 0.68);
+
+  --color-selection-bg: #caaa90;
+  --color-selection-fg: #050405;
+  --color-selection-paper-bg: #11150f;
+  --color-selection-paper-fg: #e8dacf;
+
+  --color-focus: #e8dacf;
+  --color-focus-paper: #11150f;
+
+  --color-lightbox-bg: #050405;
+  --color-lightbox-text: #f7f4ed;
+  --color-lightbox-muted: #d9d3c4;
+
+  --color-code-bg: #011627;
+  --color-code-border: #274156;
+  --color-code-text: #d6deeb;
+  --color-code-comment: #6d8484;
+  --color-code-keyword: #c792ea;
+  --color-code-string: #ecc48d;
+  --color-code-fn: #82aaff;
+  --color-code-num: #f78c6c;
+  --color-code-punct: #7fdbca;
+  --color-scrollbar-thumb: rgba(214, 222, 235, 0.28);
+
+  --color-shadow-near: rgba(5, 4, 5, 0.28);
+  --color-shadow-far: rgba(5, 4, 5, 0.42);
+}
+
+/* Light theme palette (warm linen ground, forest ink, paper contact plate) */
+:root[data-theme="light"],
+[data-theme="light"] {
+  --color-bg: #f5efe8;
+  --color-bg-deep: #ede3d8;
+  --color-bg-mat: #eae0d5;
+  --color-surface: #fbf7f2;
+  --color-paper: #e8dacf;
+  --color-paper-soft: #f3eae2;
+
+  --color-text: #11150f;
+  --color-text-muted: #403b2a;
+  --color-text-subtle: #5c4736;
+  --color-paper-text: #050405;
+  --color-paper-body: #11150f;
+  --color-paper-muted: #372b1e;
+  --color-paper-subtle: #403b2a;
+
+  --color-accent: #6b4226;
+  --color-accent-strong: #725946;
+  --color-border: #c4b1a0;
+  --color-border-strong: #725946;
+  --color-border-paper: #9d7d64;
+
+  --color-btn-primary-bg: #11150f;
+  --color-btn-primary-fg: #f5efe8;
+  --color-btn-primary-hover: #372b1e;
+
+  --color-press-bg: #e4d7c8;
+  --color-press-paper-bg: #d9c5b4;
+  --color-scrim: rgba(17, 21, 15, 0.38);
+
+  --color-selection-bg: #372b1e;
+  --color-selection-fg: #f5efe8;
+  --color-selection-paper-bg: #11150f;
+  --color-selection-paper-fg: #e8dacf;
+
+  --color-focus: #11150f;
+  --color-focus-paper: #050405;
+
+  --color-code-border: #372b1e;
+  --color-shadow-near: rgba(17, 21, 15, 0.08);
+  --color-shadow-far: rgba(17, 21, 15, 0.14);
+}
+
+@media (max-width: 64rem) {
+  :root {
+    --gutter: var(--spacing-gutter-tablet);
+  }
+}
+
+@media (max-width: 44rem) {
+  :root {
+    --gutter: var(--spacing-gutter-mobile);
+  }
+}
+
+@media (max-width: 22.5rem) {
+  :root {
+    --gutter: var(--spacing-gutter-compact);
+  }
 }

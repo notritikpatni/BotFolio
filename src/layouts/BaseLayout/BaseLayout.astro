@@ -1,16 +1,27 @@
 ---
-/* Fonts are self-hosted (Fontsource): no third-party stylesheet blocking first
-   paint, and the main face is preloaded below. */
+/* Four self-hosted fonts: Schibsted Grotesk, EB Garamond, IBM Plex Mono,
+   Tiro Devanagari Hindi. Zero third-party font stylesheets. */
 import "@fontsource-variable/schibsted-grotesk/wght.css";
 import "@fontsource-variable/schibsted-grotesk/wght-italic.css";
-/* Newsreader italic: the metadata voice (dates, counts, EXIF, labels). */
-import "@fontsource-variable/newsreader/opsz-italic.css";
+import "@fontsource/eb-garamond/latin-400.css";
+import "@fontsource/eb-garamond/latin-400-italic.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource/tiro-devanagari-hindi/devanagari-400.css";
 import schibstedLatinUrl from "@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url";
+import ebGaramondLatinUrl from "@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2?url";
 import "../../styles/global.scss";
 import "./BaseLayout.scss";
-import { SITE_CONFIG, NAV_LINKS } from "../../config/site";
+import { execSync } from "node:child_process";
+import {
+  SITE_CONFIG,
+  NAV_LINKS,
+  FOOTER_INDEX_LINKS,
+  MOBILE_MORE_LINKS,
+  MOBILE_FOOTER_LINKS,
+} from "../../config/site";
+import { formatDisplayDate, isoDate } from "../../utils/date";
 import { ClientRouter } from "astro:transitions";
-import SocialIcon from "../../components/SocialIcon.astro";
 import UiIcon from "../../components/UiIcon.astro";
 import SearchShortcut from "../../components/search/SearchShortcut.astro";
 
@@ -22,18 +33,22 @@ interface Props {
   ogType?: string;
   /** Error pages: robots noindex and no canonical. */
   noindex?: boolean;
+  /** Full Flow 0 paper contact footer vs compact site-index footer. */
+  footerVariant?: "full" | "compact";
 }
 
 const {
   title,
   description = SITE_CONFIG.defaultDescription,
   path = "/",
-  image = "/og/default.png?v=3", // bump when the card design changes, so share caches refetch
+  image = "/og/default.png?v=3",
   ogType = "website",
   noindex = false,
+  footerVariant = "full",
 } = Astro.props;
 
-const socials = SITE_CONFIG.socials;
+const emailSocial = SITE_CONFIG.socials.find((s) => s.icon === "email");
+const footerProfiles = SITE_CONFIG.socials.filter((s) => s.icon !== "email");
 const normalizedPath = path.replace(/\/$/, "") || "/";
 const isNavLinkActive = (href: string) =>
   href === "/"
@@ -41,12 +56,26 @@ const isNavLinkActive = (href: string) =>
     : normalizedPath === href || normalizedPath.startsWith(`${href}/`);
 const canonicalUrl = new URL(path, Astro.site).toString();
 const imageUrl = new URL(image, Astro.site).toString();
+
+let siteUpdatedDate = new Date();
+try {
+  const gitIso = execSync("git log -1 --format=%cI", {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+  if (gitIso) siteUpdatedDate = new Date(gitIso);
+} catch {
+  // Shallow or git-less build environments fall back to build time.
+}
+const siteUpdatedLabel = formatDisplayDate(siteUpdatedDate);
+const siteUpdatedIso = isoDate(siteUpdatedDate);
+const copyrightYear = siteUpdatedDate.getUTCFullYear();
 ---
 
 <!doctype html>
 <html
   lang="en"
-  data-theme="light"
+  data-theme="dark"
   transition:name="page-root"
   transition:animate="none"
 >
@@ -57,27 +86,24 @@ const imageUrl = new URL(image, Astro.site).toString();
       (() => {
         const THEME_STORAGE_KEY = "rp-theme";
 
-        /* Theme is visitor-owned, never page-owned: stored choice → system
-           preference → light. The server renders "light" only as the no-JS
-           fallback; this runs before first paint and again on every
-           ClientRouter swap so the incoming page's attribute never wins. */
+        /* Theme is visitor-owned: stored choice -> system preference -> dark.
+           Runs before first paint and on every ClientRouter swap. */
         const resolveTheme = () => {
           try {
             const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-
             if (savedTheme === "light" || savedTheme === "dark") {
               return savedTheme;
             }
           } catch {
-            // Ignore storage access errors; fall through to the system theme.
+            // Ignore storage access errors; fall through to system preference.
           }
 
           try {
-            return window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light";
+            return window.matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark";
           } catch {
-            return "light";
+            return "dark";
           }
         };
 
@@ -134,11 +160,6 @@ const imageUrl = new URL(image, Astro.site).toString();
         }
 
         if (!window.__rpBrokenImageBound) {
-          /* Imported notes embed third-party images (tweet avatars and media)
-             that have since been deleted: hide a content image that fails to
-             load instead of showing a broken-image icon. Image errors don't
-             bubble, hence capture. Inline style, because content rules set
-             img { display: block } and would beat the hidden attribute. */
           document.addEventListener(
             "error",
             (event) => {
@@ -156,9 +177,6 @@ const imageUrl = new URL(image, Astro.site).toString();
         }
 
         if (!window.__rpThemeSwapHookBound) {
-          /* Stamp the incoming document before it is swapped in (no frame of
-             the server default), then re-assert after the root attributes
-             have been copied across. */
           document.addEventListener("astro:before-swap", (event) => {
             event.newDocument.documentElement.setAttribute(
               "data-theme",
@@ -172,9 +190,8 @@ const imageUrl = new URL(image, Astro.site).toString();
         }
 
         if (!window.__rpNavFallbackBound) {
-          /* Inline disclosure fallback so mobile nav links stay reachable if
-             the module script fails to load or is blocked. Yields to
-             baseLayout.client.ts once header.dataset.navBound is set. */
+          /* Inline disclosure fallback if module JS fails; yields once
+             baseLayout.client.ts sets header.dataset.navBound = "true". */
           const setFallbackOpen = (header, toggle, open) => {
             header.toggleAttribute("data-nav-open", open);
             if (toggle instanceof HTMLButtonElement) {
@@ -201,7 +218,11 @@ const imageUrl = new URL(image, Astro.site).toString();
               ) {
                 return;
               }
-              setFallbackOpen(header, toggle, !header.hasAttribute("data-nav-open"));
+              setFallbackOpen(
+                header,
+                toggle,
+                !header.hasAttribute("data-nav-open"),
+              );
               return;
             }
 
@@ -259,6 +280,13 @@ const imageUrl = new URL(image, Astro.site).toString();
       crossorigin
     />
     <link
+      rel="preload"
+      href={ebGaramondLatinUrl}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
       rel="icon"
       type="image/png"
       sizes="32x32"
@@ -309,12 +337,12 @@ const imageUrl = new URL(image, Astro.site).toString();
     <meta name="color-scheme" content="dark light" />
     <meta
       name="theme-color"
-      content="#eeefed"
+      content="#F5EFE8"
       media="(prefers-color-scheme: light)"
     />
     <meta
       name="theme-color"
-      content="#141516"
+      content="#11150F"
       media="(prefers-color-scheme: dark)"
     />
     <ClientRouter />
@@ -334,48 +362,20 @@ const imageUrl = new URL(image, Astro.site).toString();
   <body>
     <div class="base-layout" data-page-shell>
       <a class="base-layout__skip-link" href="#main-content">Skip to content</a>
-      <header class="base-layout__header">
+      <header
+        class="base-layout__header"
+        transition:name="site-header"
+        transition:animate="none"
+      >
         <div class="base-layout__container base-layout__bar">
-          <a class="base-layout__brand" href="/" aria-label="Go to profile home">
-            <strong>{SITE_CONFIG.personName}</strong>
+          <a
+            class="base-layout__brand"
+            href="/"
+            aria-label={`${SITE_CONFIG.personName} home`}
+          >
+            {SITE_CONFIG.personName}
           </a>
-          <div class="base-layout__nav-wrap">
-            <button
-              class="nav-menu-toggle"
-              type="button"
-              aria-expanded="false"
-              aria-controls="mobile-nav-panel"
-              data-nav-toggle
-            >
-              <svg
-                class="nav-menu-toggle__icon nav-menu-toggle__icon--open"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <line x1="4" y1="8" x2="20" y2="8"></line>
-                <line x1="4" y1="16" x2="20" y2="16"></line>
-              </svg>
-              <svg
-                class="nav-menu-toggle__icon nav-menu-toggle__icon--close"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-              <span data-nav-toggle-label>Menu</span>
-            </button>
+          <div class="base-layout__right">
             <nav
               class="nav-links"
               id="mobile-nav-panel"
@@ -393,31 +393,100 @@ const imageUrl = new URL(image, Astro.site).toString();
                           class={active ? "nav-link active" : "nav-link"}
                           aria-current={active ? "page" : undefined}
                         >
-                          <span>{item.label}</span>
-                          {active && (
-                            <span class="nav-link__current" aria-hidden="true">
-                              Current
-                            </span>
-                          )}
+                          <span class="nav-link__label">{item.label}</span>
                         </a>
                       </li>
                     );
                   })
                 }
               </ul>
+              <div class="nav-secondary">
+                <p class="nav-secondary__heading">More pages</p>
+                <div class="nav-secondary__grid">
+                  {
+                    MOBILE_MORE_LINKS.map((item) => {
+                      const active = isNavLinkActive(item.href);
+                      return (
+                        <a
+                          href={item.href}
+                          class={
+                            active
+                              ? "nav-secondary__link is-current"
+                              : "nav-secondary__link"
+                          }
+                          aria-current={active ? "page" : undefined}
+                        >
+                          {item.label}
+                        </a>
+                      );
+                    })
+                  }
+                </div>
+              </div>
             </nav>
+
+            <div class="header-tools">
+              <a
+                class="search-trigger"
+                href="/search"
+                aria-label="Search site"
+                aria-keyshortcuts="Meta+K Control+K"
+                data-search-open
+              >
+                <UiIcon name="search" class="search-trigger__icon" />
+                <span class="search-trigger__label">Search</span>
+                <kbd class="header-kbd" data-search-kbd aria-hidden="true">Ctrl K</kbd>
+              </a>
+              <button
+                class="icon-btn base-layout__theme-toggle"
+                type="button"
+                id="themeToggle"
+                aria-label="Switch to light theme"
+                title="Switch to light theme"
+              >
+                <UiIcon
+                  name="moon"
+                  class="base-layout__theme-icon base-layout__theme-icon--moon"
+                />
+                <UiIcon
+                  name="sun"
+                  class="base-layout__theme-icon base-layout__theme-icon--sun"
+                />
+              </button>
+              <button
+                class="nav-menu-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="mobile-nav-panel"
+                data-nav-toggle
+              >
+                <svg
+                  class="nav-menu-toggle__icon nav-menu-toggle__icon--close"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+                <span data-nav-toggle-label>Menu</span>
+              </button>
+            </div>
           </div>
-          <button
-            class="base-layout__theme-toggle"
-            type="button"
-            id="themeToggle"
-            aria-label="Toggle light and dark theme"
-            title="Toggle theme"
-          >
-            <UiIcon name="moon" class="base-layout__theme-icon base-layout__theme-icon--moon" />
-            <UiIcon name="sun" class="base-layout__theme-icon base-layout__theme-icon--sun" />
-          </button>
         </div>
+        <script is:inline data-astro-rerun>
+          (() => {
+            const kbd = document.querySelector("[data-search-kbd]");
+            if (kbd && /mac|iphone|ipad/i.test(navigator.userAgent)) {
+              kbd.textContent = "⌘ K";
+            }
+          })();
+        </script>
       </header>
       <div class="base-layout__nav-scrim" data-nav-scrim aria-hidden="true"></div>
 
@@ -426,44 +495,181 @@ const imageUrl = new URL(image, Astro.site).toString();
         role="main"
         class="base-layout__container base-layout__main"
         transition:name="page-content"
-        transition:animate="none"
       >
         <slot />
       </main>
 
-      <footer class="base-layout__footer">
-        <div class="base-layout__container base-layout__footer-content">
-          <p class="base-layout__footer-copy">
-            © {new Date().getFullYear()}
-            {" "}
-            {SITE_CONFIG.personName}. Built with Astro.
-          </p>
-          <p class="base-layout__footer-views" data-site-pageviews hidden>
-            <span data-site-pageviews-count></span> page views
-          </p>
-          <nav class="base-layout__socials" aria-label="Social links">
-            {/* Cloudflare Email Obfuscation rewrites addresses to "[email protected]"
-                and only decodes them on a full page load, so they stay garbled after a
-                router navigation. email_off opts these links out. */}
-            <Fragment set:html="<!--email_off-->" />
+      <footer
+        class={`base-layout__footer band-contact band-contact--${footerVariant}`}
+        transition:name="site-footer"
+        transition:animate="none"
+      >
+        {
+          footerVariant === "full" && (
+            <div class="band-contact__upper">
+              <div class="base-layout__container band-contact__upper-inner">
+                <svg
+                  class="band-contact__rule band-contact__rule--desktop"
+                  viewBox="0 0 1152 16"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <line
+                    x1="4"
+                    y1="8"
+                    x2="1148"
+                    y2="8"
+                    stroke="var(--color-border-strong)"
+                    stroke-width="1"
+                    stroke-opacity="0.72"
+                    stroke-dasharray="4 5"
+                  />
+                  <circle
+                    cx="4"
+                    cy="8"
+                    r="3.2"
+                    fill="var(--color-paper)"
+                    stroke="var(--color-paper-body)"
+                    stroke-width="1.2"
+                  />
+                  <circle
+                    cx="1148"
+                    cy="8"
+                    r="3.2"
+                    fill="var(--color-paper)"
+                    stroke="var(--color-paper-body)"
+                    stroke-width="1.2"
+                  />
+                </svg>
+                <div class="band-contact__spine" aria-hidden="true" />
+                <div class="band-contact__split">
+                  <div class="band-contact__intro">
+                    <h2 class="band-contact__heading">
+                      For product work, visual projects, CSS craft, or a quick note.
+                    </h2>
+                    {/* Cloudflare Email Obfuscation breaks addresses on ClientRouter swaps. */}
+                    <Fragment set:html="<!--email_off-->" />
+                    <a
+                      class="band-contact__email"
+                      href={emailSocial?.href ?? "mailto:hi@ritikpatni.me"}
+                    >
+                      {emailSocial?.label ?? "hi@ritikpatni.me"}
+                    </a>
+                    <Fragment set:html="<!--/email_off-->" />
+                    <svg
+                      class="band-contact__rule band-contact__rule--mobile"
+                      viewBox="0 0 350 12"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <line
+                        x1="4"
+                        y1="6"
+                        x2="346"
+                        y2="6"
+                        stroke="var(--color-border-strong)"
+                        stroke-width="1"
+                        stroke-opacity="0.78"
+                        stroke-dasharray="4 5"
+                      />
+                      <circle
+                        cx="4"
+                        cy="6"
+                        r="2.8"
+                        fill="var(--color-paper)"
+                        stroke="var(--color-paper-body)"
+                        stroke-width="1.15"
+                      />
+                      <circle
+                        cx="346"
+                        cy="6"
+                        r="2.8"
+                        fill="var(--color-paper)"
+                        stroke="var(--color-paper-body)"
+                        stroke-width="1.15"
+                      />
+                    </svg>
+                  </div>
+                  <nav class="band-contact__socials" aria-label="Social links">
+                    {
+                      footerProfiles.map((profile) => (
+                        <a
+                          class="band-contact__row"
+                          href={profile.href}
+                          rel="me noopener noreferrer"
+                        >
+                          <span class="band-contact__name">{profile.label}</span>
+                          {profile.description && (
+                            <span class="band-contact__desc">
+                              {profile.description}
+                            </span>
+                          )}
+                        </a>
+                      ))
+                    }
+                  </nav>
+                </div>
+              </div>
+            </div>
+          )
+        }
+
+        <div class="base-layout__container band-contact__lower">
+          <nav class="band-contact__index" aria-label="Site index">
+            <span class="band-contact__center-dot" aria-hidden="true"></span>
             {
-              socials.map((social) => {
+              FOOTER_INDEX_LINKS.map((item) => {
+                const active = isNavLinkActive(item.href);
                 return (
                   <a
-                    href={social.href}
-                    class="base-layout__social-link"
+                    class={
+                      active
+                        ? "band-contact__footer-link is-current"
+                        : "band-contact__footer-link"
+                    }
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
                   >
-                    <SocialIcon
-                      name={social.icon}
-                      class="base-layout__social-icon"
-                    />
-                    {social.label}
+                    {item.label}
                   </a>
                 );
               })
             }
-            <Fragment set:html="<!--/email_off-->" />
           </nav>
+
+          <nav class="band-contact__mobile-index" aria-label="Colophon links">
+            {
+              MOBILE_FOOTER_LINKS.map((item) => {
+                const active = isNavLinkActive(item.href);
+                return (
+                  <a
+                    class={
+                      active
+                        ? "band-contact__footer-link is-current"
+                        : "band-contact__footer-link"
+                    }
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })
+            }
+          </nav>
+
+          <div class="band-contact__credits">
+            <p class="band-contact__meta">
+              <span>Built with Astro</span>
+              <span>© {copyrightYear}</span>
+              <time datetime={siteUpdatedIso}>Updated {siteUpdatedLabel}</time>
+            </p>
+            <p class="band-contact__views" data-site-pageviews hidden>
+              <span data-site-pageviews-count></span> page views
+            </p>
+          </div>
         </div>
       </footer>
     </div>
@@ -478,7 +684,6 @@ const imageUrl = new URL(image, Astro.site).toString();
       });
       document.addEventListener("astro:page-load", () => {
         initBaseLayoutClient({ animateReveals: false });
-        // Fires on the initial load and every client-side navigation.
         void loadPageviews();
       });
     </script>

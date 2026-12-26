@@ -24,7 +24,9 @@ export const RESUME_INPUT_FILES = [
 
 export const FONTSOURCE_PACKAGES = [
   "@fontsource-variable/schibsted-grotesk",
-  "@fontsource-variable/newsreader",
+  "@fontsource/eb-garamond",
+  "@fontsource/ibm-plex-mono",
+  "@fontsource/tiro-devanagari-hindi",
 ];
 
 export async function sha256File(absPath) {
