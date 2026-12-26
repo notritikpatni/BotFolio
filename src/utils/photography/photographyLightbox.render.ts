@@ -1,6 +1,9 @@
-import type { GalleryDialogImage, GalleryElements, GalleryLightboxMetadata } from "./photographyLightbox.types";
+import type {
+  GalleryDialogImage,
+  GalleryElements,
+  GalleryLightboxMetadata,
+} from "./photographyLightbox.types";
 
-/* Matches the getImage() sizes in pages/photography/index.astro. */
 const LIGHTBOX_SIZES = "92vw";
 
 export type LightboxRenderState = {
@@ -13,9 +16,7 @@ type RenderContext = {
   elements: GalleryElements;
   state: LightboxRenderState;
   onImageState?: (state: "loading" | "loaded" | "error") => void;
-  /* Called when the viewer itself picks a frame (related photos), so the
-     owner can keep the URL hash in step. Falls back to a bare render. */
-  onNavigate?: (index: number) => void;
+  onNavigate?: (index: number, options?: { instant?: boolean }) => void;
 };
 
 export function createLightboxRenderer({
@@ -30,8 +31,12 @@ export function createLightboxRenderer({
     placeholderElement,
     frameElement,
     counterElement,
+    hashElement,
     titleElement,
     captionMetaElement,
+    loadingElement,
+    errorElement,
+    errorNextButton,
     metadataListElement,
     tagsSectionElement,
     tagListElement,
@@ -45,115 +50,47 @@ export function createLightboxRenderer({
   const renderMetadata = (metadata: GalleryLightboxMetadata) => {
     metadataListElement.replaceChildren();
 
-    const megapixels = computeMegapixels(metadata.resolution);
-    const resolutionValue = megapixels
-      ? `${metadata.resolution}\u2003${megapixels}`
-      : metadata.resolution;
-
-    const formattedDate = metadata.date
-      ? formatGalleryDate(metadata.date)
-      : undefined;
-
     const entries = [
-      ["Date", formattedDate],
+      ["Category", metadata.category],
+      ["Date", metadata.dateDisplay],
       ["Camera", metadata.camera],
       ["Lens", metadata.lens],
-      ["Focal length", metadata.focalLength],
-      ["Aperture", metadata.aperture],
-      ["Shutter", metadata.shutterSpeed],
-      ["ISO", metadata.iso],
-      ["Category", metadata.category],
-      ["Resolution", resolutionValue],
+      ["Exposure", metadata.exposure],
     ] as const;
 
-    entries.forEach(([label, value]) => {
-      if (!value) {
-        return;
-      }
-
+    for (const [label, value] of entries) {
+      if (!value) continue;
       const term = document.createElement("dt");
       term.textContent = label;
-
       const description = document.createElement("dd");
       description.textContent = value;
-
       metadataListElement.append(term, description);
-    });
+    }
   };
 
-  const formatGalleryDate = (iso: string): string => {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) {
-      return iso;
-    }
-    /* Date-only ISO strings parse as UTC midnight; format in UTC too or
-       viewers west of Greenwich see the day before. */
-    return date.toLocaleDateString("en-US", {
-      timeZone: "UTC",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  };
-
-  const computeMegapixels = (resolution: string): string | undefined => {
-    const match = resolution.match(/(\d+)\s*[×x]\s*(\d+)/i);
-    if (!match) {
-      return undefined;
-    }
-    const width = Number(match[1]);
-    const height = Number(match[2]);
-    if (!width || !height) {
-      return undefined;
-    }
-    return `${((width * height) / 1_000_000).toFixed(1)} MP`;
-  };
-
-  /* Journal caption under the title: exposure line, then date, camera, lens.
-     Only the frame's own fields — anything missing is left out, never filled. */
   const renderCaption = (image: GalleryDialogImage) => {
-    const lines = [
-      image.exposure ? image.exposure.split("\u2003") : [],
-      [
-        image.date ? formatGalleryDate(image.date) : undefined,
-        image.metadata.camera,
-        image.metadata.lens,
-      ].filter((part): part is string => Boolean(part)),
-    ].filter((parts) => parts.length > 0);
+    const parts = [
+      image.dateDisplay || undefined,
+      ...image.exposureParts,
+    ].filter((part): part is string => Boolean(part));
 
-    /* A word joiner after each hyphen keeps "F5.6-6.3" and "200-600mm" whole
-       (U+2011 would be cleaner but Newsreader has no glyph for it); a long
-       part can still wrap at its spaces. */
     captionMetaElement.replaceChildren(
-      ...lines.map((parts) => {
-        const line = document.createElement("span");
-        line.className = "photography__lightbox-caption-line";
-        const list = document.createElement("span");
-        list.className = "photography__lightbox-caption-parts";
-        list.append(
-          ...parts.map((text) => {
-            const part = document.createElement("span");
-            part.className = "photography__lightbox-caption-part";
-            part.textContent = text.replaceAll("-", "-\u2060");
-            return part;
-          }),
-        );
-        line.append(list);
-        return line;
+      ...parts.map((text) => {
+        const span = document.createElement("span");
+        span.textContent = text;
+        return span;
       }),
     );
   };
 
-  /* Warm the cache for the frames either side so prev/next swap instantly. */
   const preloaded = new Set<number>();
   const preloadNeighbors = (index: number) => {
-    [index - 1, index + 1].forEach((offset) => {
-      const neighborIndex = (offset + images.length) % images.length;
+    for (const offset of [-1, 1]) {
+      const neighborIndex = index + offset;
+      if (neighborIndex < 0 || neighborIndex >= images.length) continue;
+      if (preloaded.has(neighborIndex)) continue;
       const neighbor = images[neighborIndex];
-
-      if (!neighbor || preloaded.has(neighborIndex)) {
-        return;
-      }
+      if (!neighbor) continue;
 
       preloaded.add(neighborIndex);
       const preload = new Image();
@@ -161,20 +98,17 @@ export function createLightboxRenderer({
       preload.sizes = LIGHTBOX_SIZES;
       preload.srcset = neighbor.srcSet;
       preload.src = neighbor.src;
-    });
+    }
   };
 
-  const clearRelated = () => {
-    state.activeTag = null;
-    relatedSectionElement.hidden = true;
-    relatedTitleElement.textContent = "";
-    relatedGridElement.replaceChildren();
-  };
-
-  const renderRelated = (tag: string) => {
-    const related = images
-      .filter((item) => item.index !== state.activeIndex && item.tags.includes(tag))
-      .slice(0, 6);
+  const renderRelated = (image: GalleryDialogImage, tag: string | null) => {
+    const related = tag
+      ? images
+          .filter((item) => item.index !== image.index && item.tags.includes(tag))
+          .slice(0, 3)
+      : images
+          .filter((item) => item.index !== image.index && item.category === image.category)
+          .slice(0, 3);
 
     state.activeTag = tag;
     relatedGridElement.replaceChildren();
@@ -185,154 +119,159 @@ export function createLightboxRenderer({
       return;
     }
 
-    relatedTitleElement.textContent = `More with ${tag}`;
+    relatedTitleElement.textContent = tag
+      ? `More with ${tag}`
+      : `More in ${image.category}`;
     relatedSectionElement.hidden = false;
 
-    related.forEach((item) => {
+    for (const item of related) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "photography__related-item";
+      button.className = "lb-rel-btn";
       button.setAttribute("aria-label", `Open ${item.title}`);
 
-      const image = document.createElement("img");
-      image.className = "photography__related-image";
-      image.src = item.thumbSrc;
-      image.alt = "";
-      image.decoding = "async";
-      image.loading = "lazy";
+      const img = document.createElement("img");
+      img.src = item.thumbSrc;
+      img.alt = item.alt;
+      img.decoding = "async";
+      img.loading = "lazy";
 
-      const label = document.createElement("span");
-      label.className = "photography__related-label";
-      label.textContent = item.title;
-
-      button.append(image, label);
+      button.append(img);
       button.addEventListener("click", () => {
-        (onNavigate ?? renderImage)(item.index);
+        (onNavigate ?? ((idx) => renderImage(idx)))(item.index, { instant: true });
       });
       relatedGridElement.append(button);
-    });
+    }
   };
 
-  const renderTags = (tags: string[]) => {
+  const renderTags = (image: GalleryDialogImage) => {
     tagListElement.replaceChildren();
 
-    if (tags.length === 0) {
+    if (image.tags.length === 0) {
       tagsSectionElement.hidden = true;
-      clearRelated();
+      renderRelated(image, null);
       return;
     }
 
     tagsSectionElement.hidden = false;
 
-    tags.forEach((tag) => {
+    for (const tag of image.tags) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "photography__metadata-tag";
+      button.className = "lb-tag";
       button.textContent = tag;
       button.setAttribute("aria-pressed", String(state.activeTag === tag));
       button.addEventListener("click", () => {
-        if (state.activeTag === tag) {
-          clearRelated();
-          renderTags(tags);
-          return;
-        }
-
-        renderRelated(tag);
-        renderTags(tags);
+        const nextTag = state.activeTag === tag ? null : tag;
+        renderRelated(image, nextTag);
+        renderTags(image);
       });
       tagListElement.append(button);
-    });
+    }
   };
 
   let currentRequest: symbol | undefined;
 
-  const renderImage = (index: number) => {
-    const image = images[index];
+  const setNavBounds = (index: number) => {
+    const atStart = index <= 0;
+    const atEnd = index >= images.length - 1;
+    previousButton.setAttribute("aria-disabled", String(atStart));
+    nextButton.setAttribute("aria-disabled", String(atEnd));
+    errorNextButton.hidden = atEnd;
+  };
 
-    if (!image) {
-      return;
-    }
+  const renderImage = (
+    index: number,
+    options: { instant?: boolean; forceReload?: boolean } = {},
+  ) => {
+    const image = images[index];
+    if (!image) return;
 
     state.activeIndex = index;
     const requestToken = Symbol("gallery-image-request");
     currentRequest = requestToken;
+
     placeholderElement.hidden = true;
     placeholderElement.classList.remove("is-visible");
-    /* Drop the last frame's thumbnail so a slow load never shows it blurred
-       under the new frame's box. */
     placeholderElement.removeAttribute("src");
+    errorElement.hidden = true;
+
     frameElement.style.setProperty("--lb-image-width", `${image.width}px`);
     frameElement.style.setProperty("--lb-image-ratio", `${image.width / image.height}`);
 
-    // Avoid the "last image lingers then refreshes" flash: fade the current
-    // image out, then only swap metadata + reveal once the new source is ready.
+    /* Update text chrome immediately so counter, hash, title, and bounds stay
+       in sync on rapid taps or keyboard stepping. */
+    counterElement.textContent = `${index + 1} / ${images.length}`;
+    hashElement.textContent = `#${image.slug}`;
+    titleElement.textContent = image.title;
+    renderCaption(image);
+    renderMetadata(image.metadata);
+
+    const activeTag =
+      state.activeTag && image.tags.includes(state.activeTag)
+        ? state.activeTag
+        : null;
+    renderRelated(image, activeTag);
+    renderTags(image);
+    setNavBounds(index);
+
     const swapIn = () => {
-      if (currentRequest !== requestToken) {
-        return;
-      }
-
-      counterElement.textContent = `${index + 1} / ${images.length}`;
-      titleElement.textContent = image.title;
-      renderCaption(image);
-      renderMetadata(image.metadata);
-      renderTags(image.tags);
-
-      if (state.activeTag && image.tags.includes(state.activeTag)) {
-        renderRelated(state.activeTag);
-      } else {
-        clearRelated();
-        renderTags(image.tags);
-      }
-
-      previousButton.disabled = images.length <= 1;
-      nextButton.disabled = images.length <= 1;
-
-      imageElement.classList.remove("is-swapping");
+      if (currentRequest !== requestToken) return;
+      loadingElement.hidden = true;
+      errorElement.hidden = true;
+      imageElement.classList.remove("is-swapping", "is-instant");
       preloadNeighbors(index);
     };
 
     onImageState?.("loading");
+    imageElement.classList.toggle("is-instant", Boolean(options.instant));
     imageElement.classList.add("is-swapping");
 
-    // Point the element at the new source first.
+    const srcUrl = options.forceReload
+      ? `${image.src}${image.src.includes("?") ? "&" : "?"}retry=${Date.now()}`
+      : image.src;
     imageElement.sizes = LIGHTBOX_SIZES;
-    imageElement.srcset = image.srcSet;
-    imageElement.src = image.src;
+    imageElement.srcset = options.forceReload ? "" : image.srcSet;
+    imageElement.src = srcUrl;
     imageElement.width = image.width;
     imageElement.height = image.height;
     imageElement.alt = image.alt;
 
-    // If the new source is already decoded (cached), swap metadata immediately.
-    // Otherwise wait for load so the stale frame never paints.
-    if (imageElement.complete && imageElement.naturalWidth > 0) {
+    if (!options.forceReload && imageElement.complete && imageElement.naturalWidth > 0) {
       swapIn();
       onImageState?.("loaded");
-    } else {
-      /* The small frame holds the same box until the full source is ready. */
-      placeholderElement.width = image.width;
-      placeholderElement.height = image.height;
-      placeholderElement.src = image.thumbSrc;
-      placeholderElement.hidden = false;
-      placeholderElement.classList.add("is-visible");
-
-      const onReady = (event: Event) => {
-        imageElement.removeEventListener("load", onReady);
-        imageElement.removeEventListener("error", onReady);
-
-        if (currentRequest !== requestToken) {
-          return;
-        }
-
-        placeholderElement.classList.remove("is-visible");
-        if (event.type === "error") {
-          placeholderElement.hidden = true;
-        }
-        swapIn();
-        onImageState?.(event.type === "error" ? "error" : "loaded");
-      };
-      imageElement.addEventListener("load", onReady);
-      imageElement.addEventListener("error", onReady);
+      return;
     }
+
+    placeholderElement.width = image.width;
+    placeholderElement.height = image.height;
+    placeholderElement.src = image.thumbSrc;
+    placeholderElement.hidden = false;
+    placeholderElement.classList.add("is-visible");
+    loadingElement.hidden = false;
+
+    const onReady = (event: Event) => {
+      imageElement.removeEventListener("load", onReady);
+      imageElement.removeEventListener("error", onReady);
+      if (currentRequest !== requestToken) return;
+
+      placeholderElement.classList.remove("is-visible");
+      loadingElement.hidden = true;
+
+      if (event.type === "error") {
+        placeholderElement.hidden = true;
+        imageElement.classList.add("is-swapping");
+        errorElement.hidden = false;
+        onImageState?.("error");
+        return;
+      }
+
+      swapIn();
+      onImageState?.("loaded");
+    };
+
+    imageElement.addEventListener("load", onReady);
+    imageElement.addEventListener("error", onReady);
   };
 
   return { renderImage };

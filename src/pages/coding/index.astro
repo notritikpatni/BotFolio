@@ -5,123 +5,287 @@ import { dateTimestamp, formatDisplayDate } from "../../utils/date";
 import { slugOf } from "../../utils/slug";
 import "./_coding.scss";
 
+const ENGINEERING_TAGS = new Set(["frontend", "devtools", "ai", "obsidian"]);
+
+/* Approved Flow 4 summaries for legacy imported notes (keeps src/content untouched). */
+const CODING_NOTE_SUMMARIES: Record<string, string> = {
+  "custom-domains-with-obsidian-publish":
+    "Configuring a custom domain with netlify.toml in the root directory.",
+  "til-using-different-language-fonts-when-one-font-doesn-t-contain-all-the-characters":
+    "Using different font files when one typeface lacks glyphs for a second language.",
+  "array-splice-method-also-alters-the-original-array":
+    "Array splice method will alter the actual array; clone it first when you need to keep the original.",
+};
+
 const latestPosts = (await getCollection("blog"))
-  .filter((post) => !post.data.draft)
+  .filter(
+    (post) =>
+      !post.data.draft &&
+      !post.data.tags.includes("reading") &&
+      post.data.tags.some((tag) => ENGINEERING_TAGS.has(tag)),
+  )
   .sort((a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date))
   .slice(0, 4)
-  .map((post) => ({
-    slug: slugOf(post),
-    title: post.data.title,
-    description: post.data.description,
-    date: post.data.date,
-  }));
+  .map((post) => {
+    const slug = slugOf(post);
+    return {
+      slug,
+      title: post.data.title,
+      description: CODING_NOTE_SUMMARIES[slug] ?? post.data.description,
+      dateDisplay: formatDisplayDate(post.data.date),
+    };
+  });
 
-const latestNewsletter = (await getCollection("newsletter"))
-  .filter((entry) => !entry.data.draft)
-  .sort((a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date))
-  .slice(0, 3)
-  .map((entry) => ({
-    slug: slugOf(entry),
-    title: entry.data.title,
-    description: entry.data.description,
-    date: entry.data.date,
-  }));
+const ELSEWHERE_LINKS = [
+  {
+    name: "GitHub",
+    href: "https://github.com/RitikPatni",
+    desc: "Code and experiments.",
+    external: true,
+  },
+  {
+    name: "CSSBattle",
+    href: "https://cssbattle.dev/player/yJin3lFzHMfkagr5R9DXYf336Jr1",
+    desc: "CSS puzzles, solved for fun.",
+    external: true,
+  },
+  {
+    name: "Uses",
+    href: "/uses",
+    desc: "Current hardware, software, and tooling setup.",
+    external: false,
+  },
+  {
+    name: "Bookmarks",
+    /* Points to /resources until Task 7 introduces /bookmarks and redirects /resources -> /bookmarks. */
+    href: "/resources",
+    desc: "Curated tools, assets, and references worth keeping.",
+    external: false,
+  },
+  {
+    name: "Colophon",
+    href: "/colophon",
+    desc: "How this site is built, set in type, and measured.",
+    external: false,
+  },
+] as const;
+
+const pageLead =
+  "Product-minded frontend engineering, design systems, and practical notes from shipping and maintaining web products.";
 ---
 
-<BaseLayout title="Journal" path="/coding">
-  <div class="coding">
-    <section class="coding__hero page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="coding__title page-hero__title">Journal</h1>
-        <p class="coding__lead page-hero__lead">
-          Product-minded frontend engineering, design systems, and practical notes
-          from shipping and maintaining web products.
-        </p>
-      </div>
+<BaseLayout
+  title="Coding"
+  description={pageLead}
+  path="/coding"
+  footerVariant="compact"
+>
+  <div class="coding-page">
+    <section class="coding-hero" aria-labelledby="coding-heading">
+      <p class="coding-hero__eyebrow">Coding</p>
+      <h1 class="coding-hero__title" id="coding-heading">Coding</h1>
+      <p class="coding-hero__lead">{pageLead}</p>
     </section>
 
-    <section class="coding__flow" aria-label="Coding sections">
-      <article class="coding__card">
-        <h2 class="coding__card-title">Primary areas</h2>
-        <div class="coding__grid coding__grid--two">
-          <article class="coding__item card-link">
-            <h3 class="coding__item-title"><a class="card-link__target" href="/blog">Notes</a></h3>
-            <p class="coding__description">
-              Long-form notes on frontend architecture and product delivery.
-            </p>
-          </article>
-          <article class="coding__item card-link">
-            <h3 class="coding__item-title">
-              <a class="card-link__target" href="/newsletter">Dispatches</a>
-            </h3>
-            <p class="coding__description">
-              Shorter updates, learnings, and workflow observations.
-            </p>
-          </article>
-          <article class="coding__item card-link">
-            <h3 class="coding__item-title">
-              <a class="card-link__target" href="/resources">Resources</a>
-            </h3>
-            <p class="coding__description">
-              A curated directory of tools, assets, and references worth keeping.
-            </p>
-          </article>
-        </div>
-      </article>
+    <div class="coding-rule" aria-hidden="true"></div>
 
-      <article class="coding__card">
-        <h2 class="coding__card-title">Recent notes</h2>
-        <ul class="coding__list coding__list--offset">
-          {
-            latestPosts.length === 0 ? (
-              <li class="coding__item">
-                <p class="coding__description">No blog posts yet.</p>
-              </li>
-            ) : (
+    <div class="coding-wrap">
+      <div class="coding-cols">
+        <section aria-labelledby="col-writing">
+          <header class="col-head">
+            <h2 class="col-title" id="col-writing">Writing</h2>
+            <span class="col-count">{latestPosts.length} recent</span>
+          </header>
+
+          <ul class="entry-list">
+            {
               latestPosts.map((post) => (
-                <li class="coding__item card-link">
-                  <h3 class="coding__item-title">
-                    <a class="card-link__target" href={`/blog/${post.slug}`}>{post.title}</a>
-                  </h3>
-                  <p class="coding__meta coding__meta--spaced">
-                    {formatDisplayDate(post.date)}
-                  </p>
-                  <p class="coding__description">{post.description}</p>
+                <li class="entry-item">
+                  <a class="entry-link" href={`/blog/${post.slug}`}>
+                    <span class="entry-top">
+                      <span class="entry-name">{post.title}</span>
+                    </span>
+                    <span class="entry-date">{post.dateDisplay}</span>
+                    <span class="entry-desc">{post.description}</span>
+                  </a>
                 </li>
               ))
-            )
-          }
-        </ul>
-      </article>
+            }
+          </ul>
 
-      <article class="coding__card">
-        <h2 class="coding__card-title">Recent dispatches</h2>
-        <ul class="coding__list coding__list--offset">
-          {
-            latestNewsletter.length === 0 ? (
-              <li class="coding__item">
-                <p class="coding__description">No newsletter issues yet.</p>
+          <div class="col-foot">
+            <a class="col-more" href="/blog">
+              <span>All notes</span>
+              <svg
+                class="row-arrow"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M5 12h14"></path>
+                <path d="m13 6 6 6-6 6"></path>
+              </svg>
+            </a>
+            <a class="col-more" href="/archive?type=reading-list">
+              <span>Reading list archive</span>
+              <svg
+                class="row-arrow"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M5 12h14"></path>
+                <path d="m13 6 6 6-6 6"></path>
+              </svg>
+            </a>
+          </div>
+        </section>
+
+        <div class="coding-side-stack">
+          <section aria-labelledby="col-projects">
+            <header class="col-head">
+              <h2 class="col-title" id="col-projects">Projects</h2>
+              <span class="col-count">1 project</span>
+            </header>
+
+            <ul class="entry-list">
+              <li class="entry-item">
+                <a
+                  class="entry-link"
+                  href="https://github.com/RitikPatni/Front-End-Web-Development-Resources"
+                  rel="me noopener noreferrer"
+                >
+                  <span class="entry-top">
+                    <span class="entry-name">
+                      Front-End-Web-Development-Resources
+                    </span>
+                    <svg
+                      class="ext-arrow"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="M7 17L17 7"></path>
+                      <path d="M7 7h10v10"></path>
+                    </svg>
+                  </span>
+                  <span class="entry-meta">
+                    5.1k+ GitHub stars, 700+ forks, 100+ contributors
+                  </span>
+                  <span class="entry-desc">
+                    Curated open-source index of frontend learning guides, tools,
+                    and references.
+                  </span>
+                </a>
               </li>
-            ) : (
-              latestNewsletter.map((entry) => (
-                <li class="coding__item card-link">
-                  <h3 class="coding__item-title">
-                    <a class="card-link__target" href={`/newsletter/${entry.slug}`}>{entry.title}</a>
-                  </h3>
-                  <p class="coding__meta coding__meta--spaced">
-                    {formatDisplayDate(entry.date)}
-                  </p>
-                  <p class="coding__description">{entry.description}</p>
-                </li>
-              ))
-            )
-          }
-        </ul>
-      </article>
-    </section>
+            </ul>
 
-    <p>
-      <a class="coding__more" href="/uses">View current tooling setup →</a>
-    </p>
+            <div class="col-foot">
+              <a class="col-more" href="/resume">
+                <span>Full work history on Resume</span>
+                <svg
+                  class="row-arrow"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M5 12h14"></path>
+                  <path d="m13 6 6 6-6 6"></path>
+                </svg>
+              </a>
+            </div>
+          </section>
+
+          <section aria-labelledby="col-elsewhere">
+            <header class="col-head">
+              <h2 class="col-title" id="col-elsewhere">Elsewhere</h2>
+              <span class="col-count">{ELSEWHERE_LINKS.length} links</span>
+            </header>
+
+            <ul class="entry-list">
+              {
+                ELSEWHERE_LINKS.map((item) => (
+                  <li class="entry-item">
+                    <a
+                      class="entry-link"
+                      href={item.href}
+                      rel={item.external ? "me noopener noreferrer" : undefined}
+                    >
+                      <span class="entry-top">
+                        <span class="entry-name">{item.name}</span>
+                        {item.external ? (
+                          <svg
+                            class="ext-arrow"
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path d="M7 17L17 7"></path>
+                            <path d="M7 7h10v10"></path>
+                          </svg>
+                        ) : (
+                          <svg
+                            class="row-arrow"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path d="M5 12h14"></path>
+                            <path d="m13 6 6 6-6 6"></path>
+                          </svg>
+                        )}
+                      </span>
+                      <span class="entry-desc">{item.desc}</span>
+                    </a>
+                  </li>
+                ))
+              }
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
   </div>
 </BaseLayout>

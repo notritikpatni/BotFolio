@@ -1,45 +1,39 @@
 import { getImage } from "astro:assets";
 import type { GalleryImage, PhotoMetadata } from "../../data/photography";
+import { formatDisplayDate } from "../date";
+import { lightboxExposureParts } from "./galleryOrder";
 import type {
   GalleryDialogImage,
   GalleryLightboxMetadata,
 } from "./photographyLightbox.types";
 
-/* Build-time only: turns gallery frames into the JSON the lightbox reads.
-   Shared by /photography and the home contact strip so both viewers show the
-   same image sizes, caption and metadata for a frame. */
+/* Build-time only: turns gallery frames into the JSON served by
+   /photography/manifest.json on demand. */
 
-/* One exposure line from the frame's own EXIF; missing fields are left out,
-   never filled in. */
 export const exposureOf = (meta?: PhotoMetadata) =>
-  [meta?.aperture, meta?.shutterSpeed, meta?.iso != null ? `ISO ${meta.iso}` : undefined]
-    .filter(Boolean)
-    .join("\u2003");
+  lightboxExposureParts(meta).join(" ");
 
 /* Deep-link id (#<slug>): the asset filename without its extension. */
-export const frameSlug = (image: GalleryImage) => image.filename.replace(/\.[^.]+$/, "");
+export const frameSlug = (image: GalleryImage) =>
+  image.filename.replace(/\.[^.]+$/, "");
+
+const formatDateOrEmpty = (iso: string): string =>
+  iso.trim() ? formatDisplayDate(iso) : "";
 
 const lightboxMetadata = (
   image: GalleryImage,
   categoryLabel: string,
-  asset: ImageMetadata,
-) =>
-  ({
-    date: image.date || undefined,
-    camera: image.metadata?.camera,
-    lens: image.metadata?.lens,
-    focalLength: image.metadata?.focalLength,
-    aperture: image.metadata?.aperture,
-    shutterSpeed: image.metadata?.shutterSpeed,
-    iso: image.metadata?.iso ? String(image.metadata.iso) : undefined,
-    category: categoryLabel,
-    /* images:optimize records the camera resolution before shrinking an
-       original; fall back to the file's own size. */
-    resolution: image.metadata?.resolution ?? `${asset.width} × ${asset.height}`,
-  }) satisfies GalleryLightboxMetadata;
+  dateDisplay: string,
+  exposureParts: string[],
+): GalleryLightboxMetadata => ({
+  category: categoryLabel,
+  date: image.date || undefined,
+  dateDisplay: dateDisplay || undefined,
+  camera: image.metadata?.camera,
+  lens: image.metadata?.lens,
+  exposure: exposureParts.length > 0 ? exposureParts.join(" ") : undefined,
+});
 
-/* `index` is the frame's position in the list handed to the lightbox: the
-   viewer pages, counts and links related frames by it. */
 export async function toLightboxItem(
   image: GalleryImage,
   categoryLabel: string,
@@ -47,9 +41,23 @@ export async function toLightboxItem(
   index: number,
 ): Promise<GalleryDialogImage> {
   const [lightboxImage, relatedThumb] = await Promise.all([
-    getImage({ src: asset, widths: [960, 1440, 1920, 2560], sizes: "92vw", quality: "high" }),
-    getImage({ src: asset, width: 240, quality: "high" }),
+    getImage({
+      src: asset,
+      widths: [960, 1440, 1920],
+      sizes: "92vw",
+      format: "webp",
+      quality: 78,
+    }),
+    getImage({
+      src: asset,
+      width: 240,
+      format: "webp",
+      quality: 70,
+    }),
   ]);
+
+  const dateDisplay = formatDateOrEmpty(image.date);
+  const exposureParts = lightboxExposureParts(image.metadata);
 
   return {
     index,
@@ -58,13 +66,14 @@ export async function toLightboxItem(
     alt: image.alt,
     category: categoryLabel,
     date: image.date,
+    dateDisplay,
     src: lightboxImage.src,
     srcSet: lightboxImage.srcSet.attribute,
     thumbSrc: relatedThumb.src,
     width: Number(lightboxImage.attributes.width),
     height: Number(lightboxImage.attributes.height),
-    exposure: exposureOf(image.metadata),
-    metadata: lightboxMetadata(image, categoryLabel, asset),
+    exposureParts,
+    metadata: lightboxMetadata(image, categoryLabel, dateDisplay, exposureParts),
     tags: image.tags,
   } satisfies GalleryDialogImage;
 }
