@@ -1,13 +1,15 @@
 /* A weekly digest's row description: its links, by title ("Taking Back
-   CSS-Tricks, ..."), in place of the generic frontmatter line. Site names
-   after " – " or " | " are dropped. Shared by /blog and /tags/reading. */
+   CSS-Tricks, ..."), in place of the generic frontmatter line. Site/author
+   suffixes after " – ", " — ", or " | " are dropped. Shared by /, /blog, and /tags/reading. */
 export const GENERIC_READING_DESCRIPTION = "What I'm reading this week.";
 
-export const readingListSummary = (body: string) =>
+export const readingListItems = (body: string) =>
   [...body.matchAll(/^- \[([^\]]+)\]\(/gm)]
-    .map(([, title]) => title.split(/ [–|] /)[0].trim())
-    .filter((title) => !/^share on /i.test(title))
-    .join(", ");
+    .map(([, title]) => title.split(/ [–—|] /)[0].trim())
+    .filter((title) => !/^share on /i.test(title));
+
+export const readingListSummary = (body: string) =>
+  readingListItems(body).join(", ");
 
 export const blogRowDescription = (post: {
   body?: string;

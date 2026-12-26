@@ -109,11 +109,11 @@ function parseFrontmatter(raw) {
       continue;
     }
 
-    if (key === "draft") {
+    if (key === "draft" || key === "featured") {
       const normalized = rawValue.trim().toLowerCase();
-      if (normalized === "true") data.draft = true;
-      else if (normalized === "false") data.draft = false;
-      else data.draft = normalized === "1" || normalized === "yes";
+      if (normalized === "true") data[key] = true;
+      else if (normalized === "false") data[key] = false;
+      else data[key] = normalized === "1" || normalized === "yes";
       i += 1;
       continue;
     }
@@ -179,6 +179,10 @@ export function normalizeRecord(data, collectionName, filePath, issueList = issu
     }
   }
 
+  if (collectionName === "blog" && Object.prototype.hasOwnProperty.call(data, "featured")) {
+    normalized.featured = Boolean(data.featured);
+  }
+
   if (collectionName === "highlights") {
     normalized.source_url = String(data.source_url ?? "").trim();
   }
@@ -236,6 +240,10 @@ export function serializeFrontmatter(record, collectionName) {
 
   if (collectionName === "blog" && record.updated !== undefined) {
     lines.push(`updated: ${yamlEscape(record.updated)}`);
+  }
+
+  if (collectionName === "blog" && record.featured !== undefined) {
+    lines.push(`featured: ${record.featured ? "true" : "false"}`);
   }
 
   lines.push(`draft: ${record.draft ? "true" : "false"}`);

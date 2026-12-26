@@ -171,3 +171,35 @@ test("frontmatter parity rejects non-strict updated dates and restricts updated 
     false,
   );
 });
+
+test("frontmatter parity preserves optional blog featured flag without altering posts without featured", () => {
+  const baseData = {
+    title: "Featured Post",
+    description: "Short description",
+    date: "2026-08-07",
+    draft: false,
+    tags: ["ai", "devtools"],
+    category: "blog",
+  };
+
+  const issuesWithout = [];
+  const withoutFeatured = normalizeRecord(
+    baseData,
+    "blog",
+    "src/content/blog/example.md",
+    issuesWithout,
+  );
+  assert.deepEqual(issuesWithout, []);
+  assert.equal(serializeFrontmatter(withoutFeatured, "blog").includes("featured:"), false);
+
+  const issuesWith = [];
+  const withFeatured = normalizeRecord(
+    { ...baseData, featured: true },
+    "blog",
+    "src/content/blog/example.md",
+    issuesWith,
+  );
+  assert.deepEqual(issuesWith, []);
+  assert.equal(withFeatured.featured, true);
+  assert.equal(serializeFrontmatter(withFeatured, "blog").includes("featured: true"), true);
+});

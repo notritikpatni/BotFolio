@@ -1,29 +1,20 @@
 ---
-import { Image as AstroImage } from "astro:assets";
+import { Image as AstroImage, getImage } from "astro:assets";
+import ebGaramondItalicUrl from "@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2?url";
+import vultureStripAsset from "../../assets/vulture-hero-strip.jpg";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import ExposureLine from "../../components/ExposureLine.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import { getCollection } from "astro:content";
-import { dateTimestamp, formatDisplayDate } from "../../utils/date";
-import { photographyGalleryData } from "../../data/photography";
-import { photographyCategories } from "../../data/photography/manifest";
-import PhotographyLightbox from "../photography/_PhotographyLightbox.astro";
-import {
-  exposureOf,
-  frameSlug,
-  toLightboxItem,
-} from "../../utils/photography/photographyLightbox.items";
+import { dateTimestamp, formatDisplayDate, isoDate } from "../../utils/date";
+import { pickFeaturedPost } from "../../utils/featuredPost";
+import { readingListItems, readingListSummary } from "../../utils/readingList";
+import { extractCoverImage } from "../../utils/library";
+import { photographyGalleryData, type GalleryImage } from "../../data/photography";
+import { frameSlug } from "../../utils/photography/photographyLightbox.items";
+import { BLOG_TAG_META, type BlogTag } from "../../config/tags";
 import { slugOf } from "../../utils/slug";
-import { SITE_CONFIG } from "../../config/site";
 import { buildSiteGraph } from "../../utils/structuredData";
 import "./_home.scss";
-
-const contactEmail =
-  SITE_CONFIG.socials.find((social) => social.icon === "email")?.label ??
-  "hi@ritikpatni.me";
-
-const STRIP_FRAMES = 8;
-const STRIP_H = { desktop: 208, mobile: 176 }; // px; mirrors --strip-h in _home.scss
 
 const galleryAssetModules = import.meta.glob(
   "../../assets/photography/**/*.{avif,gif,jpeg,jpg,png,webp}",
@@ -37,171 +28,823 @@ const galleryAssets = new Map(
   ]),
 );
 
-/* Build-time archive counts: each is the number of entries the linked page
-   lists, so the hero can never disagree with the page it opens. */
-const notes = [
-  ...(await getCollection("blog", ({ data }) => !data.draft)),
-  ...(await getCollection("newsletter", ({ data }) => !data.draft)),
-];
-const books = await getCollection("books", ({ data }) => !data.draft);
-const frameCount = photographyGalleryData.length;
+const findFrame = (filename: string): GalleryImage | undefined =>
+  photographyGalleryData.find((item) => item.filename === filename);
 
-/* Contact strip: the STRIP_FRAMES strongest frames — editorial rating first
-   (blind-audit medians), most recent within a rating tier. A "recent only"
-   strip would surface the newest cull regardless of strength. */
-const stripFrames = photographyGalleryData
-  .map((frame, order) => ({ frame, order }))
-  .sort(
-    (a, b) =>
-      (b.frame.rating ?? 0) - (a.frame.rating ?? 0) ||
-      (b.frame.date ? dateTimestamp(b.frame.date) : 0) -
-        (a.frame.date ? dateTimestamp(a.frame.date) : 0) ||
-      a.order - b.order,
+const assetFor = (frame: GalleryImage): ImageMetadata => {
+  const asset = galleryAssets.get(`${frame.category}/${frame.filename}`);
+  if (!asset) {
+    throw new Error(`Missing photography asset: ${frame.category}/${frame.filename}`);
+  }
+  return asset;
+};
+
+/* Build-time archive counts (always synced with the collections they link to). */
+const allBlogEntries = (await getCollection("blog", ({ data }) => !data.draft)).sort(
+  (a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date),
+);
+const allNewsletterEntries = await getCollection("newsletter", ({ data }) => !data.draft);
+const allBooks = (await getCollection("books", ({ data }) => !data.draft)).sort(
+  (a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date),
+);
+
+const notesCount = allBlogEntries.length + allNewsletterEntries.length;
+const frameCount = photographyGalleryData.length;
+const booksCount = allBooks.length;
+
+/* Hero specimen: Red-Headed Vulture photo + metadata from manifest. */
+const vultureFrame = findFrame("red-headed-vulture-wings.jpg") ?? photographyGalleryData[0];
+const vulturePhoto = await getImage({
+  src: vultureStripAsset,
+  width: 320,
+  format: "webp",
+  quality: 75,
+});
+const vultureCategoryLabel =
+  vultureFrame.category.charAt(0).toUpperCase() + vultureFrame.category.slice(1);
+const vultureMetaLine1 = [
+  vultureFrame.metadata?.camera,
+  vultureFrame.metadata?.focalLength,
+  vultureFrame.metadata?.aperture,
+].filter(Boolean);
+const vultureMetaLine2 = [
+  vultureFrame.metadata?.shutterSpeed,
+  vultureFrame.metadata?.iso ? `ISO ${vultureFrame.metadata.iso}` : "",
+].filter(Boolean);
+const vultureMobileExif = [
+  vultureFrame.metadata?.focalLength,
+  vultureFrame.metadata?.aperture,
+  vultureFrame.metadata?.shutterSpeed,
+  vultureFrame.metadata?.iso ? `ISO ${vultureFrame.metadata.iso}` : "",
+].filter(Boolean);
+
+/* Contact sheet: the 4 approved home plates (2 landscape + 2 portrait). */
+const CONTACT_SHEET_SPEC = [
+  { filename: "kingfisher-takeoff.jpg", row: "landscape", objectPosition: "center 46%" },
+  { filename: "shield-bug-yellow-petal.jpg", row: "landscape", objectPosition: "center 50%" },
+  { filename: "leopard-on-the-trail.jpg", row: "portrait", objectPosition: "center 45%" },
+  { filename: "sunset-silhouette-storks.jpg", row: "portrait", objectPosition: "center 50%" },
+] as const;
+
+const contactPlates = CONTACT_SHEET_SPEC.map((spec, idx) => {
+  const frame = findFrame(spec.filename) ?? photographyGalleryData[idx];
+  const exif = [
+    frame.metadata?.camera,
+    frame.metadata?.focalLength,
+    frame.metadata?.aperture,
+    frame.metadata?.shutterSpeed,
+    frame.metadata?.iso ? `ISO ${frame.metadata.iso}` : "",
+  ].filter(Boolean);
+  return {
+    frame,
+    asset: assetFor(frame),
+    row: spec.row,
+    objectPosition: spec.objectPosition,
+    href: `/photography#${frameSlug(frame)}`,
+    exif,
+  };
+});
+
+const landscapePlates = contactPlates.filter((p) => p.row === "landscape");
+const portraitPlates = contactPlates.filter((p) => p.row === "portrait");
+
+/* Hawk-Eagle plate illustration (optimized local WebP for the feather-dissolve SVG). */
+const hawkEagleFrame =
+  findFrame("changeable-hawk-eagle-golden-light.jpg") ?? photographyGalleryData[0];
+const hawkEaglePhoto = await getImage({
+  src: assetFor(hawkEagleFrame),
+  width: 380,
+  format: "webp",
+  quality: 68,
+});
+
+/* Notes section: featured essay (explicit featured: true, else newest) + 3 latest digests. */
+const featuredPost = pickFeaturedPost(
+  allBlogEntries.map((entry) => ({
+    entry,
+    date: entry.data.date,
+    featured: entry.data.featured,
+  })),
+)?.entry;
+
+const featuredTags = (featuredPost?.data.tags ?? []).map(
+  (tag) => BLOG_TAG_META[tag as BlogTag]?.label ?? tag,
+);
+
+const readingDigests = allBlogEntries
+  .filter(
+    (entry) =>
+      entry.id !== featuredPost?.id && entry.data.tags.includes("reading"),
   )
-  .slice(0, STRIP_FRAMES)
-  .map(({ frame }, index) => {
-    const asset = galleryAssets.get(`${frame.category}/${frame.filename}`);
-    if (!asset) {
-      throw new Error(`Missing photography asset: ${frame.category}/${frame.filename}`);
-    }
-    const ratio = asset.width / asset.height;
+  .slice(0, 3)
+  .map((entry) => {
+    const links = readingListItems(entry.body ?? "").slice(0, 2);
     return {
-      frame,
-      asset,
-      index,
-      title: frame.title,
-      alt: frame.alt,
-      exposure: exposureOf(frame.metadata),
-      sizes: `(max-width: 48rem) ${Math.ceil(ratio * STRIP_H.mobile)}px, ${Math.ceil(ratio * STRIP_H.desktop)}px`,
-      /* A plain click opens the viewer here on home (see the lightbox below);
-         the href is the fallback for new tabs and no-JS, and lands on the same
-         frame in the gallery. */
-      href: `/photography#${frameSlug(frame)}`,
+      slug: slugOf(entry),
+      title: entry.data.title,
+      date: entry.data.date,
+      summaryItems: links.length > 0 ? links : [readingListSummary(entry.body ?? "") || entry.data.description],
     };
   });
 
-/* The home viewer pages through the strip's own frames, in strip order, so a
-   click on a frame never takes the visitor to /photography. */
-const categoryLabels = new Map(photographyCategories.map((c) => [c.id, c.label]));
-const stripLightboxItemsJson = JSON.stringify(
-  await Promise.all(
-    stripFrames.map(({ frame, asset, index }) =>
-      toLightboxItem(frame, categoryLabels.get(frame.category) ?? frame.category, asset, index),
-    ),
-  ),
-);
+/* Library section: most recent book plate + 5 recent finished books from collection
+   (Task 3 replaces this with Readwise Books currently_reading snapshot). */
+const formatLanguage = (lang: string) =>
+  lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : "";
 
-const posts = (await getCollection("blog"))
-  .filter((post) => !post.data.draft)
-  .sort((a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date))
-  .slice(0, 3)
-  .map((post) => ({
-    slug: slugOf(post),
-    title: post.data.title,
-    description: post.data.description,
-    date: post.data.date,
-  }));
+const homeBooks = allBooks.map((book) => ({
+  slug: slugOf(book),
+  title: book.data.title,
+  author: book.data.author,
+  year: book.data.published_year,
+  language: formatLanguage(book.data.language),
+  cover: extractCoverImage(book.body ?? ""),
+  isDevanagari: /[\u0900-\u097F]/.test(book.data.title),
+}));
+
+const plateBook = homeBooks.find((b) => b.cover) ?? homeBooks[0];
+const indexBooks = homeBooks.slice(0, 5);
 ---
 
 <BaseLayout
   title="Ritik Patni, frontend developer and wildlife photographer"
-  description="I build thoughtful web experiences and document nature up close."
+  description="I build thoughtful product surfaces and document nature up close, one frame at a time."
   path="/"
 >
   <JsonLd slot="head" data={buildSiteGraph(Astro.site!)} />
-  <section class="index-hero" aria-labelledby="index-statement">
-    <div class="index-hero__head">
-      <h1 class="index-hero__statement" id="index-statement">
-        <span class="index-hero__name">Ritik Patni</span> builds thoughtful product surfaces{" "}
-        <span class="index-hero__field">and documents nature up close, one frame at a time.</span>
-      </h1>
-    </div>
+  <link
+    slot="head"
+    rel="preload"
+    href={ebGaramondItalicUrl}
+    as="font"
+    type="font/woff2"
+    crossorigin
+  />
 
-    <nav class="index-hero__ledger" aria-label="Archive">
-      <a href="/blog">Notes <span class="index-hero__count" data-count="notes">{notes.length} posts</span></a>
-      <a href="/photography">Gallery <span class="index-hero__count" data-count="frames">{frameCount} frames</span></a>
-      <a href="/library">Library <span class="index-hero__count" data-count="books">{books.length} books</span></a>
-      <a href="/resume">Resume <span class="index-hero__count" aria-hidden="true">→</span></a>
-      <a href="/about">About <span class="index-hero__count" aria-hidden="true">→</span></a>
-      <Fragment set:html="<!--email_off-->" /><a href="/about#connect">Contact <span class="index-hero__count">{contactEmail}</span></a><Fragment set:html="<!--/email_off-->" />
-    </nav>
+  <div class="home-page">
+    <!-- HERO: Vulture wingspan + specimen metadata + archive counts -->
+    <section class="home-hero" aria-labelledby="home-statement">
+      <div class="home-hero__canvas">
+        <svg
+          class="home-hero__guides home-hero__guides--desktop"
+          viewBox="0 0 1280 782"
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <line x1="64" y1="718" x2="1216" y2="718" stroke="var(--color-border)" stroke-width="1" />
+          <line
+            x1="640"
+            y1="0"
+            x2="640"
+            y2="718"
+            stroke="var(--color-border-strong)"
+            stroke-width="0.85"
+            stroke-opacity="0.45"
+            stroke-dasharray="4 5"
+          />
+          <line x1="64" y1="484" x2="1216" y2="484" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.42" />
+          <line
+            x1="350"
+            y1="322"
+            x2="350"
+            y2="492"
+            stroke="var(--color-border-strong)"
+            stroke-width="0.9"
+            stroke-opacity="0.5"
+            stroke-dasharray="3 4"
+          />
+          <circle cx="350" cy="339" r="2.6" fill="var(--color-bg)" stroke="var(--color-text)" stroke-width="1.15" />
+          <line
+            x1="938"
+            y1="278"
+            x2="938"
+            y2="492"
+            stroke="var(--color-border-strong)"
+            stroke-width="0.9"
+            stroke-opacity="0.5"
+            stroke-dasharray="3 4"
+          />
+          <circle cx="938" cy="294" r="2.6" fill="var(--color-bg)" stroke="var(--color-text)" stroke-width="1.15" />
+          <line x1="480" y1="702" x2="800" y2="702" stroke="var(--color-border-paper)" stroke-width="0.9" stroke-opacity="0.55" />
+        </svg>
 
-    <section class="index-strip" aria-labelledby="index-strip-title" data-gallery-root>
-      <p class="index-strip__label" id="index-strip-title">From the contact sheet</p>
-      <ul class="index-strip__row">
-        {
-          stripFrames.map((frame) => (
-            <li class="index-strip__frame">
-              <a
-                href={frame.href}
-                data-gallery-trigger
-                data-gallery-index={String(frame.index)}
-                aria-haspopup="dialog"
-              >
-                <AstroImage
-                  src={frame.asset}
-                  alt={frame.alt}
-                  widths={[240, 360, 480, 720]}
-                  sizes={frame.sizes}
-                  loading="lazy"
-                  class="index-strip__img"
+        <div class="home-hero__top base-layout__container">
+          <div class="home-hero__headline-wrap">
+            <h1 class="home-hero__statement" id="home-statement">
+              I build thoughtful product surfaces{" "}
+              <em class="home-hero__statement-em">and document nature up close, one frame at a time.</em>
+            </h1>
+          </div>
+
+          <aside class="home-hero__specimen home-hero__specimen--desktop" aria-label="Field photograph metadata">
+            <p class="home-hero__eyebrow">
+              <span>{vultureCategoryLabel}</span>
+              {vultureFrame.date && (
+                <time datetime={isoDate(vultureFrame.date)}>{formatDisplayDate(vultureFrame.date)}</time>
+              )}
+            </p>
+            <p class="home-hero__species">{vultureFrame.title}</p>
+            <div class="home-hero__exif-block">
+              <p class="home-hero__exif-line">
+                {vultureMetaLine1.map((part) => <span>{part}</span>)}
+              </p>
+              <p class="home-hero__exif-line home-hero__exif-line--sub">
+                {vultureMetaLine2.map((part) => <span>{part}</span>)}
+              </p>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Vulture artwork stage: dual-polarity dark & light layers -->
+        <div class="home-hero__vulture-stage">
+          <div class="home-hero__vulture-frame">
+            <div class="home-hero__photo-mat" aria-hidden="true">
+              <span class="home-brk home-brk--lg home-brk--tl"></span>
+              <span class="home-brk home-brk--lg home-brk--tr"></span>
+              <span class="home-brk home-brk--lg home-brk--bl"></span>
+              <span class="home-brk home-brk--lg home-brk--br"></span>
+              <div class="home-hero__photo-strip">
+                <img
+                  src={vulturePhoto.src}
+                  alt=""
+                  width="320"
+                  height="1091"
+                  loading="eager"
+                  fetchpriority="high"
+                  decoding="async"
+                  class="home-hero__strip-photo"
                 />
-                <span class="index-strip__cap">
-                  <b>{frame.title}</b>
-                  {frame.exposure && <ExposureLine class="index-strip__exif" value={frame.exposure} />}
-                </span>
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-      <a class="index-strip__more" href="/photography">Open the gallery →</a>
-      <PhotographyLightbox galleryLightboxItemsJson={stripLightboxItemsJson} />
-    </section>
-  </section>
+                <div class="home-hero__strip-vignette"></div>
+                <img
+                  src="/artwork/vulture-dark-red.svg"
+                  alt=""
+                  width="1000"
+                  height="894"
+                  loading="lazy"
+                  decoding="async"
+                  class="home-hero__strip-lines"
+                />
+              </div>
+            </div>
 
-  <section class="posts">
-    <p class="section-kicker">Notes</p>
-    <h2 class="section-title">Latest posts</h2>
-    {
-      posts.length === 0 ? (
-        <p class="text-muted">No posts yet.</p>
-      ) : (
-        <div class="post-grid">
-          {posts.map((post, i) => (
-            <article class={i === 0 ? "post-card post-card--featured card-link" : "post-card card-link"}>
-              <div class="post-card-date">{formatDisplayDate(post.date)}</div>
-              <h3 class="post-card-title"><a class="card-link__target" href={`/blog/${post.slug}`}>{post.title}</a></h3>
-              <p class="post-card-desc">{post.description}</p>
+            <img
+              src="/artwork/vulture-dark-red.svg"
+              alt="Engraved line study of a Red-Headed Vulture with symmetrical outstretched feathered wings"
+              width="1000"
+              height="894"
+              loading="eager"
+              fetchpriority="high"
+              decoding="async"
+              class="home-hero__vulture-svg home-hero__vulture-svg--dark"
+            />
+            <img
+              src="/artwork/vulture-light-red.svg"
+              alt="Engraved line study of a Red-Headed Vulture with symmetrical outstretched feathered wings"
+              width="1000"
+              height="894"
+              loading="eager"
+              fetchpriority="high"
+              decoding="async"
+              class="home-hero__vulture-svg home-hero__vulture-svg--light"
+            />
+          </div>
+        </div>
+
+        <div class="home-hero__bottom base-layout__container">
+          <aside class="home-hero__specimen home-hero__specimen--mobile" aria-label="Field photograph metadata">
+            <p class="home-hero__eyebrow">
+              <span>{vultureCategoryLabel}</span>
+              {vultureFrame.date && (
+                <time datetime={isoDate(vultureFrame.date)}>{formatDisplayDate(vultureFrame.date)}</time>
+              )}
+            </p>
+            <p class="home-hero__species">{vultureFrame.title}</p>
+            <p class="home-hero__exif-line">
+              {vultureMobileExif.map((part) => <span>{part}</span>)}
+            </p>
+          </aside>
+
+          <nav class="home-hero__stats" aria-label="Site stats">
+            <a class="home-hero__stat home-hero__stat--lead" href="/blog">
+              <strong>{notesCount}</strong> notes
+            </a>
+            <div class="home-hero__stats-right">
+              <a class="home-hero__stat" href="/photography">
+                <strong>{frameCount}</strong> frames
+              </a>
+              <a class="home-hero__stat" href="/library">
+                <strong>{booksCount}</strong> books
+              </a>
+            </div>
+          </nav>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION I: FROM THE CONTACT SHEET -->
+    <section class="home-band home-band--gallery" aria-labelledby="gallery-heading">
+      <div class="home-node" aria-hidden="true"></div>
+      <div class="home-spine" aria-hidden="true"></div>
+
+      <div class="base-layout__container home-band__inner">
+        <div class="home-section-head">
+          <h2 id="gallery-heading" class="home-section-title">From the contact sheet</h2>
+          <nav class="home-cat-nav" aria-label="Gallery categories">
+            <a class="home-cat-link" href="/photography#birds">Birds</a>
+            <a class="home-cat-link" href="/photography#wildlife">Wildlife</a>
+            <a class="home-cat-link" href="/photography#macro">Macro</a>
+          </nav>
+        </div>
+
+        <div class="home-split home-split--plates">
+          {landscapePlates.map((plate) => (
+            <article class="home-plate">
+              <div class="home-aperture">
+                <span class="home-brk home-brk--lg home-brk--tl" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--tr" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--bl" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--br" aria-hidden="true"></span>
+                <div class="home-aperture__frame home-aperture__frame--landscape">
+                  <AstroImage
+                    src={plate.asset}
+                    alt={plate.frame.alt}
+                    width={480}
+                    widths={[320, 480]}
+                    sizes="(max-width: 48rem) 340px, 480px"
+                    format="webp"
+                    quality={70}
+                    loading="lazy"
+                    decoding="async"
+                    style={`object-position: ${plate.objectPosition};`}
+                  />
+                </div>
+              </div>
+              <div class="home-plate__head">
+                <h3 class="home-plate__title">
+                  <a class="home-stretched-link" href={plate.href}>{plate.frame.title}</a>
+                </h3>
+                {plate.frame.date && (
+                  <time class="home-plate__date" datetime={isoDate(plate.frame.date)}>
+                    {formatDisplayDate(plate.frame.date)}
+                  </time>
+                )}
+              </div>
+              <p class="home-plate__exif">
+                {plate.exif.map((token) => <span>{token}</span>)}
+              </p>
             </article>
           ))}
         </div>
-      )
-    }
-    <p class="mt-2">
-      <a class="view-all" href="/blog">All notes →</a>
-    </p>
-  </section>
-</BaseLayout>
 
-<script>
-  /* Keyboard focus in the contact strip: Chrome won't scroll a partly visible
-     link any further, so a frame can sit under the right-edge fade. Align it
-     to the row's start, the same edge the scroll-snap points use; a "nearest"
-     scroll gets pulled back by proximity snapping. The row's scroll-padding
-     covers the fade. Delegated on document because this module runs once
-     across router page swaps. */
-  document.addEventListener("focusin", (event) => {
-    const link = (event.target as Element | null)?.closest?.(".index-strip__row a");
-    const row = link?.closest(".index-strip__row");
-    if (!(link instanceof HTMLElement) || !row || !link.matches(":focus-visible")) {
-      return;
-    }
-    const fade = parseFloat(getComputedStyle(row).scrollPaddingInlineEnd) || 0;
-    const linkBox = link.getBoundingClientRect();
-    const rowBox = row.getBoundingClientRect();
-    if (linkBox.left < rowBox.left || linkBox.right > rowBox.right - fade) {
-      link.scrollIntoView({ block: "nearest", inline: "start" });
-    }
-  });
-</script>
+        <div class="home-split home-split--plates home-split--portraits">
+          {portraitPlates.map((plate) => (
+            <article class="home-plate">
+              <div class="home-aperture">
+                <span class="home-brk home-brk--lg home-brk--tl" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--tr" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--bl" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--br" aria-hidden="true"></span>
+                <div class="home-aperture__frame home-aperture__frame--portrait">
+                  <AstroImage
+                    src={plate.asset}
+                    alt={plate.frame.alt}
+                    width={480}
+                    widths={[320, 480]}
+                    sizes="(max-width: 48rem) 340px, 480px"
+                    format="webp"
+                    quality={70}
+                    loading="lazy"
+                    decoding="async"
+                    style={`object-position: ${plate.objectPosition};`}
+                  />
+                </div>
+              </div>
+              <div class="home-plate__head">
+                <h3 class="home-plate__title">
+                  <a class="home-stretched-link" href={plate.href}>{plate.frame.title}</a>
+                </h3>
+                {plate.frame.date && (
+                  <time class="home-plate__date" datetime={isoDate(plate.frame.date)}>
+                    {formatDisplayDate(plate.frame.date)}
+                  </time>
+                )}
+              </div>
+              <p class="home-plate__exif">
+                {plate.exif.map((token) => <span>{token}</span>)}
+              </p>
+            </article>
+          ))}
+        </div>
+
+        <div class="home-gallery-footer">
+          <p class="home-gallery-footer__note">
+            Flight studies, wetlands, safaris, and tiny details up close.
+          </p>
+          <a class="home-cta home-cta--primary" href="/photography">Open the gallery &rarr;</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION II: LATEST NOTES (Warm sandstone plate + Hawk-Eagle illustration) -->
+    <section id="notes" class="home-notes-plate" aria-labelledby="notes-heading">
+      <svg
+        class="home-notes-plate__frame"
+        viewBox="0 0 1280 832"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <line x1="64" y1="26" x2="1216" y2="26" stroke="var(--color-border-paper)" stroke-width="1" stroke-opacity="0.72" />
+        <line x1="64" y1="806" x2="1216" y2="806" stroke="var(--color-border-paper)" stroke-width="1" stroke-opacity="0.72" />
+        <g stroke="var(--color-paper-muted)" stroke-width="1.15" stroke-opacity="0.78" fill="none">
+          <polyline points="64,42 64,26 80,26" />
+          <polyline points="1200,26 1216,26 1216,42" />
+          <polyline points="64,790 64,806 80,806" />
+          <polyline points="1200,806 1216,806 1216,790" />
+        </g>
+      </svg>
+
+      <div class="base-layout__container home-notes-plate__inner">
+        <div class="home-notes-plate__col">
+          <h2 id="notes-heading" class="home-notes-plate__heading">Latest notes</h2>
+
+          {featuredPost && (
+            <article class="home-note-featured">
+              <div class="home-note-featured__eyebrow">
+                <span class="home-note-featured__label-group">
+                  <span class="home-note-featured__label">Featured essay</span>
+                  <time datetime={isoDate(featuredPost.data.date)}>
+                    {formatDisplayDate(featuredPost.data.date)}
+                  </time>
+                </span>
+                {featuredTags.length > 0 && (
+                  <span class="home-note-featured__tags">
+                    {featuredTags.map((label) => <span>{label}</span>)}
+                  </span>
+                )}
+              </div>
+              <h3 class="home-note-featured__title">
+                <a class="home-stretched-link" href={`/blog/${slugOf(featuredPost)}`}>
+                  {featuredPost.data.title}
+                </a>
+              </h3>
+              {featuredPost.data.description && (
+                <p class="home-note-featured__desc">{featuredPost.data.description}</p>
+              )}
+            </article>
+          )}
+
+          {readingDigests.length > 0 && (
+            <div class="home-digests">
+              <p class="home-digests__eyebrow">Recent reading digests</p>
+              {readingDigests.map((digest) => (
+                <article class="home-digest-row">
+                  <time class="home-digest-row__date" datetime={isoDate(digest.date)}>
+                    {formatDisplayDate(digest.date)}
+                  </time>
+                  <div class="home-digest-row__body">
+                    <h3 class="home-digest-row__title">
+                      <a class="home-stretched-link" href={`/blog/${digest.slug}`}>
+                        {digest.title}
+                      </a>
+                    </h3>
+                    <p class="home-digest-row__summary">
+                      {digest.summaryItems.map((item) => <span>{item}</span>)}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <div class="home-notes-plate__cta-wrap">
+            <a class="home-cta home-cta--hawk" href="/blog">All notes &rarr;</a>
+          </div>
+        </div>
+
+        <div class="home-hawk-art">
+          <aside class="home-hawk-art__meta" aria-label="Hawk-Eagle plate metadata">
+            <p class="home-hawk-art__eyebrow">
+              <span>Birds</span>
+              {hawkEagleFrame.metadata?.camera && <span>{hawkEagleFrame.metadata.camera}</span>}
+            </p>
+            <p class="home-hawk-art__title">Changeable Hawk-Eagle: Golden Hour</p>
+            {hawkEagleFrame.metadata?.lens && (
+              <p class="home-hawk-art__lens">{hawkEagleFrame.metadata.lens}</p>
+            )}
+          </aside>
+
+          <svg
+            class="home-hawk-art__svg"
+            viewBox="0 140 600 660"
+            width="600"
+            height="660"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <defs>
+              <pattern id="home-hawk-etch" width="4.5" height="4.5" patternUnits="userSpaceOnUse" patternTransform="rotate(34)">
+                <line x1="0" y1="0" x2="0" y2="4.5" stroke="#2C230A" stroke-opacity="0.16" stroke-width="0.6" />
+              </pattern>
+              <filter id="home-hawk-blur" x="-8%" y="-8%" width="116%" height="116%">
+                <feGaussianBlur stdDeviation="2.2" />
+              </filter>
+              <linearGradient id="home-hawk-photo-grad" x1="255" y1="395" x2="495" y2="575" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#000000" />
+                <stop offset="22%" stop-color="#555555" />
+                <stop offset="52%" stop-color="#FFFFFF" />
+                <stop offset="100%" stop-color="#FFFFFF" />
+              </linearGradient>
+              <linearGradient id="home-hawk-ink-fade" x1="290" y1="425" x2="535" y2="620" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="42%" stop-color="#D8D8D8" />
+                <stop offset="76%" stop-color="#555555" />
+                <stop offset="100%" stop-color="#282828" />
+              </linearGradient>
+              <clipPath id="home-hawk-contour">
+                <path d="M 268 380 L 460 380 L 474 392 C 484 400, 496 410, 505 424 C 507 430, 504 436, 502 442 C 506 456, 514 474, 524 494 C 534 514, 544 536, 552 558 C 558 576, 561 594, 561 612 C 561 622, 556 629, 539 634 C 544 656, 552 692, 559 726 C 563 744, 563 755, 556 761 C 550 765, 543 764, 538 758 C 534 764, 525 767, 516 765 C 509 763, 504 754, 499 740 C 484 696, 468 648, 453 602 L 444 596 C 386 562, 334 532, 294 509 C 280 494, 270 478, 268 458 Z" />
+              </clipPath>
+              <mask id="home-hawk-photo-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="800">
+                <rect x="0" y="0" width="600" height="800" fill="#000000" />
+                <path d="M 272 456 C 286 440, 294 426, 304 422 C 314 446, 330 450, 344 428 C 356 416, 368 412, 378 410 C 392 436, 412 440, 428 414 C 442 396, 456 388, 468 386 L 590 386 L 590 790 L 260 790 L 260 470 Z" fill="url(#home-hawk-photo-grad)" filter="url(#home-hawk-blur)" />
+              </mask>
+              <mask id="home-hawk-ink-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="800">
+                <rect x="0" y="0" width="600" height="800" fill="#FFFFFF" />
+                <path d="M 304 456 C 350 434, 412 412, 474 398 C 516 446, 556 516, 566 616 C 554 646, 556 710, 564 764 L 496 764 C 476 704, 462 646, 448 602 C 392 566, 336 532, 304 494 Z" fill="url(#home-hawk-ink-fade)" filter="url(#home-hawk-blur)" />
+              </mask>
+              <clipPath id="home-hawk-perch"><rect x="0" y="0" width="552" height="800" /></clipPath>
+            </defs>
+            <g clip-path="url(#home-hawk-contour)" mask="url(#home-hawk-photo-mask)">
+              <image href={hawkEaglePhoto.src} x="0" y="0" width="600" height="800" preserveAspectRatio="none" />
+            </g>
+            <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <g clip-path="url(#home-hawk-perch)" stroke="#6C5B2A" stroke-width="1.2" opacity="0.72">
+                <path d="M 0 652 C 74 651, 158 649, 224 646 M 360 644 C 394 641, 428 637, 456 636 M 552 650 C 570 656, 586 664, 600 672" />
+                <path d="M 0 762 C 82 752, 178 742, 272 738 C 350 735, 424 735, 484 738 M 564 745 C 578 747, 590 750, 600 753" />
+                <path d="M 38 684 C 86 680, 140 682, 198 685 M 112 714 C 166 708, 226 705, 282 708 M 330 718 C 378 714, 418 716, 460 718" stroke-width="0.78" opacity="0.5" />
+                <path d="M 378 682 C 386 679, 395 685, 393 694 C 391 701, 380 703, 374 696 C 371 690, 373 684, 378 682 Z M 443 643 C 452 639, 461 646, 459 657 C 457 665, 445 666, 439 659 C 435 652, 437 645, 443 643 Z" stroke-width="0.82" opacity="0.52" />
+                <path d="M 16 650 C 66 631, 118 614, 176 606" stroke="#484E18" stroke-width="1.05" opacity="0.72" />
+                <path d="M 74 631 C 69 623, 81 619, 88 625 M 116 618 C 122 609, 134 610, 132 619 M 148 614 C 156 608, 168 612, 164 619" stroke="#484E18" stroke-width="0.85" opacity="0.65" />
+              </g>
+              <g>
+                <path d="M 294 509 C 302 530, 305 554, 300 582 C 296 602, 290 618, 282 630 M 335 530 C 330 556, 326 586, 322 614 L 319 631 M 366 550 C 361 574, 353 598, 344 618" stroke="#060301" stroke-width="1.55" />
+                <path d="M 342 538 C 338 564, 333 590, 323 616" stroke="#2C230A" stroke-width="1.25" />
+                <g stroke="#6C5B2A" stroke-width="0.88" opacity="0.76">
+                  <path d="M 304 534 C 308 536, 312 536, 314 533 M 316 544 C 320 546, 324 545, 326 542 M 305 554 C 310 557, 315 556, 318 553 M 314 566 C 319 569, 324 568, 326 565 M 302 576 C 306 579, 311 578, 314 575 M 310 588 C 315 591, 320 590, 322 587 M 299 599 C 304 602, 309 601, 312 598 M 306 610 C 311 612, 316 612, 318 609 M 295 619 C 300 621, 305 621, 308 618 M 343 560 C 347 562, 351 561, 353 559 M 349 574 C 353 576, 356 575, 358 573 M 339 586 C 343 589, 348 588, 350 585 M 344 599 C 348 601, 352 600, 353 598 M 334 609 C 339 611, 343 610, 345 608" />
+                </g>
+                <path d="M 282 630 C 268 633, 250 636, 238 640 C 232 643, 228 646, 226 648 C 232 647, 239 646, 246 645 C 259 643, 273 642, 286 642" stroke="#060301" stroke-width="1.55" />
+                <path d="M 286 636 C 272 642, 258 649, 248 657 C 244 661, 244 667, 245 670 C 248 665, 253 661, 260 658 C 274 652, 288 649, 300 649" stroke="#060301" stroke-width="1.65" />
+                <path d="M 300 641 C 316 645, 334 651, 346 660 C 354 667, 357 675, 357 683 C 354 677, 349 670, 341 665 C 328 657, 313 652, 298 650" stroke="#060301" stroke-width="1.75" />
+                <path d="M 262 646 l 2 6 M 274 643 l 2 6 M 314 647 l -2 5 M 326 651 l -3 6 M 338 657 l -3 5" stroke="#6C5B2A" stroke-width="0.9" />
+                <path d="M 323 624 C 336 626, 352 626, 366 624 C 372 622, 376 618, 382 618 C 388 618, 389 626, 386 634 C 385 628, 382 624, 376 624 C 370 624, 366 631, 358 633 C 344 635, 332 634, 322 632" stroke="#060301" stroke-width="1.6" />
+                <path d="M 346 660 C 354 667, 357 675, 357 683 C 354 676, 349 670, 341 664 Z M 372 621 C 378 616, 387 617, 388 625 C 388 629, 387 633, 385 634 C 385 628, 382 623, 375 624 Z M 248 657 C 244 661, 244 667, 245 670 C 247 666, 250 662, 253 660 Z" fill="#060301" />
+              </g>
+              <g>
+                <path d="M 116 247 C 111 253, 111 264, 116 270 C 117 265, 119 261, 123 259 L 122 252 Z" fill="#060301" opacity="0.26" />
+                <path d="M 123 238 C 115 244, 111 253, 112 263 C 113 267, 115 270, 117 271 C 117 266, 119 262, 124 260 C 130 258, 136 258, 141 258" stroke="#060301" stroke-width="2.1" />
+                <path d="M 119 262 C 125 262, 133 261, 140 259" stroke="#060301" stroke-width="1.4" />
+                <path d="M 123 238 C 126 242, 128 248, 128 254" stroke="#6C5B2A" stroke-width="1.15" />
+                <ellipse cx="122" cy="246" rx="1.5" ry="2.2" transform="rotate(-18 122 246)" fill="#060301" />
+                <path d="M 123 238 C 128 225, 136 214, 148 205 C 159 197, 170 190, 181 183 L 188 176 L 187 182 L 201 171 L 199 180 L 216 167 L 207 179 L 226 166 L 214 181" stroke="#060301" stroke-width="1.85" />
+                <path d="M 212 182 C 228 176, 244 172, 256 170 C 244 174, 230 179, 217 185" stroke="#060301" stroke-width="1.45" fill="#2C230A" fill-opacity="0.18" />
+                <path d="M 218 187 C 234 188, 248 194, 261 205 C 249 197, 235 192, 221 191" stroke="#060301" stroke-width="1.35" fill="#2C230A" fill-opacity="0.16" />
+                <path d="M 220 193 C 236 197, 248 205, 258 215 C 246 208, 234 201, 222 198" stroke="#060301" stroke-width="1.3" />
+                <path d="M 224 200 C 242 208, 256 222, 272 238 C 292 256, 318 270, 350 286 C 378 300, 404 312, 426 326" stroke="#060301" stroke-width="1.85" />
+                <path d="M 141 258 C 157 261, 173 268, 185 278 C 195 287, 200 297, 200 309 C 197 328, 197 350, 200 374" stroke="#060301" stroke-width="1.85" />
+                <path d="M 140.5 224 C 146 219.5, 154 220.5, 158 225.5" stroke="#060301" stroke-width="2.2" />
+                <ellipse cx="149.4" cy="230.2" rx="3.7" ry="5.8" transform="rotate(-7 149.4 230.2)" fill="#B5B44E" stroke="#060301" stroke-width="1.5" />
+                <ellipse cx="149.2" cy="230" rx="1.7" ry="3.1" transform="rotate(-7 149.2 230)" fill="#060301" />
+                <circle cx="148.2" cy="228.3" r="0.9" fill="#FDF9DD" />
+                <path d="M 143.5 226 C 142.5 232, 144.5 237.5, 149.2 239 C 153.8 239, 156.2 234, 155.2 228" stroke="#060301" stroke-width="1.15" />
+                <g stroke="#6C5B2A" stroke-width="0.9" opacity="0.88">
+                  <path d="M 134 242 l 8 3 M 136 247 l 10 4 M 139 252 l 12 4 M 148 245 l 11 5 M 152 252 l 12 6 M 160 258 l 13 7" />
+                  <path d="M 159 236 C 166 239, 172 245, 178 251 M 164 244 C 171 250, 178 256, 184 263 M 172 254 C 179 261, 186 269, 192 277 M 178 265 C 185 272, 191 280, 196 289" />
+                  <path d="M 156 208 C 167 202, 178 198, 190 195 M 166 214 C 178 207, 190 203, 204 200 M 180 214 C 194 209, 208 206, 222 206" />
+                  <path d="M 165 224 C 176 219, 188 216, 202 215 M 188 222 C 202 219, 216 218, 230 220 M 208 226 C 222 224, 236 226, 248 231" />
+                  <path d="M 178 235 C 192 232, 206 231, 222 234 M 210 237 C 226 237, 242 241, 256 248" />
+                  <path d="M 186 247 C 202 245, 218 247, 234 253 M 224 250 C 242 253, 258 259, 274 267" />
+                  <path d="M 194 260 C 210 259, 228 263, 244 270 M 240 264 C 258 269, 276 276, 294 284" />
+                </g>
+                <g stroke="#2C230A" stroke-width="0.86" opacity="0.6">
+                  <path d="M 164 218 l 19 -6 M 178 229 l 23 -4 M 194 241 l 25 2 M 212 254 l 27 6 M 230 268 l 28 8 M 156 241 l 13 6 M 168 253 l 14 9" />
+                </g>
+              </g>
+              <g mask="url(#home-hawk-ink-mask)">
+                <path d="M 202 330 C 218 298, 268 286, 336 296 C 378 304, 418 322, 452 348 L 504 412 C 454 402, 390 384, 326 374 C 276 368, 236 376, 204 386 Z" fill="url(#home-hawk-etch)" />
+                <path d="M 426 326 C 460 347, 490 378, 512 414 C 516 420, 515 426, 508 428 M 504 426 C 524 462, 540 500, 550 538 C 558 564, 563 590, 562 612 C 562 622, 557 631, 547 633 M 200 374 C 202 396, 209 416, 224 434 C 246 458, 272 482, 294 509 C 334 532, 386 562, 444 596 C 478 616, 516 631, 547 633" stroke="#060301" stroke-width="1.8" />
+                <g stroke="#2C230A" stroke-width="1.05" opacity="0.86">
+                  <path d="M 200 310 C 212 304, 224 297, 234 293 M 232 293 C 244 303, 260 303, 272 292 M 270 291 C 284 304, 304 305, 316 294 M 314 295 C 330 309, 352 311, 366 301 M 362 305 C 378 321, 400 325, 414 317" />
+                </g>
+                <g stroke="#2C230A" stroke-width="0.98" opacity="0.86">
+                  <path d="M 212 320 C 219 337, 235 341, 248 327 M 248 313 C 256 331, 275 335, 288 319 M 288 309 C 298 329, 320 332, 332 317 M 332 315 C 346 333, 368 337, 382 323 M 378 329 C 394 347, 416 351, 430 339" />
+                  <path d="M 212 350 C 216 368, 226 374, 235 362 M 238 348 C 242 370, 255 378, 265 363 M 267 346 C 272 370, 287 379, 298 363 M 300 345 C 308 370, 324 379, 336 363 M 338 346 C 348 372, 366 381, 378 365 M 380 352 C 392 378, 414 387, 426 372" />
+                </g>
+                <g stroke="#2C230A" stroke-width="1.15" opacity="0.92">
+                  <path d="M 216 388 C 219 412, 231 421, 242 409 M 245 390 C 250 416, 265 426, 278 412 M 280 390 C 287 418, 305 429, 318 413 M 319 388 C 328 418, 348 430, 363 414 M 362 386 C 374 418, 396 432, 412 414 M 410 384 C 424 416, 448 429, 464 412 M 458 390 C 474 416, 495 426, 506 416" />
+                  <path d="M 244 432 C 252 458, 270 469, 285 454 M 287 434 C 298 464, 318 476, 334 459 M 336 432 C 350 466, 374 478, 391 459 M 388 426 C 404 464, 428 476, 446 456 C 453 446, 450 429, 438 414 M 442 420 C 460 456, 486 467, 501 449 C 506 439, 502 424, 490 412" />
+                </g>
+                <g stroke="#6C5B2A" stroke-width="0.78" opacity="0.78">
+                  <path d="M 228 320 L 232 335 M 264 315 L 270 331 M 305 313 L 312 329 M 349 319 L 357 334 M 225 352 L 228 367 M 250 350 L 254 370 M 278 349 L 284 371 M 312 348 L 319 371 M 350 350 L 358 373 M 392 356 L 403 378 M 228 392 L 233 413 M 260 392 L 266 418 M 296 392 L 304 421 M 338 390 L 348 422 M 382 388 L 395 422 M 430 386 L 446 420 M 262 434 L 271 460 M 307 436 L 319 465" />
+                </g>
+              </g>
+              <g stroke="#E8DD9E" stroke-width="1.05" opacity="0.78">
+                <path d="M 294 460 C 308 472, 324 470, 334 456 M 346 462 C 362 476, 380 474, 391 456 M 402 460 C 420 473, 438 470, 448 452 M 456 452 C 474 464, 492 462, 501 446" />
+                <path d="M 436 520 C 468 542, 498 550, 518 544" opacity="0.62" />
+                <path d="M 358 512 C 414 548, 476 584, 538 610" stroke-width="0.85" opacity="0.52" />
+                <path d="M 538 746 C 545 753, 554 753, 559 745" stroke-width="1.15" opacity="0.72" />
+              </g>
+              <g stroke="#060301" stroke-width="1.35" opacity="0.65">
+                <path d="M 454 606 C 466 648, 482 698, 502 744 M 294 509 C 334 532, 386 562, 444 596" />
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION III: LIBRARY -->
+    <section class="home-band home-band--library" aria-labelledby="library-heading">
+      <div class="base-layout__container home-band__inner">
+        <h2 id="library-heading" class="home-section-title home-section-title--library">Library</h2>
+
+        <div class="home-library-stage">
+          <div class="home-spine home-spine--library" aria-hidden="true"></div>
+
+          <div class="home-split home-split--library">
+            {plateBook && (
+              <article class="home-book-plate">
+                <span class="home-brk home-brk--lg home-brk--tl" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--tr" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--bl" aria-hidden="true"></span>
+                <span class="home-brk home-brk--lg home-brk--br" aria-hidden="true"></span>
+
+                <div class="home-book-plate__label">Most recent</div>
+
+                <div class="home-book-plate__art">
+                  <svg
+                    class="home-book-plate__svg"
+                    viewBox="0 0 610 384"
+                    width="610"
+                    height="384"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <g fill="none" stroke-linecap="round">
+                      <line x1="24" y1="23" x2="586" y2="23" stroke="var(--color-border-paper)" stroke-width="0.9" stroke-opacity="0.75" stroke-dasharray="3 4" />
+                      <line x1="24" y1="354" x2="586" y2="354" stroke="var(--color-border-paper)" stroke-width="0.9" stroke-opacity="0.75" stroke-dasharray="3 4" />
+                      <line x1="24" y1="188.5" x2="173" y2="188.5" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.65" />
+                      <line x1="429" y1="188.5" x2="586" y2="188.5" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.65" />
+                      <line x1="187" y1="10" x2="187" y2="41" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.68" stroke-dasharray="3 4" />
+                      <line x1="187" y1="341" x2="187" y2="374" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.68" stroke-dasharray="3 4" />
+                      <line x1="415" y1="10" x2="415" y2="36" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.68" stroke-dasharray="3 4" />
+                      <line x1="415" y1="336" x2="415" y2="374" stroke="var(--color-border-paper)" stroke-width="0.85" stroke-opacity="0.68" stroke-dasharray="3 4" />
+                      <line x1="24" y1="17.5" x2="24" y2="28.5" stroke="var(--color-border-strong)" stroke-width="1" />
+                      <line x1="24" y1="348.5" x2="24" y2="359.5" stroke="var(--color-border-strong)" stroke-width="1" />
+                      <line x1="586" y1="17.5" x2="586" y2="28.5" stroke="var(--color-border-strong)" stroke-width="1" />
+                      <line x1="586" y1="348.5" x2="586" y2="359.5" stroke="var(--color-border-strong)" stroke-width="1" />
+                    </g>
+                    <path d="M 187 41 L 381 23 L 415 36 L 221 54 Q 206 45.2 187 41 Z" fill="var(--color-paper-soft)" stroke="none" />
+                    <g fill="none" stroke-linecap="round">
+                      <line x1="220.2" y1="52.3" x2="407.7" y2="34.9" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+                      <line x1="216.4" y1="50.8" x2="403.9" y2="33.4" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+                      <line x1="212.7" y1="49.4" x2="400.2" y2="32" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+                      <line x1="208.9" y1="47.9" x2="396.4" y2="30.5" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+                      <line x1="205.1" y1="46.5" x2="392.6" y2="29.1" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+                      <line x1="201.3" y1="45.1" x2="388.8" y2="27.7" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+                      <line x1="197.6" y1="43.6" x2="385.1" y2="26.2" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+                      <line x1="193.8" y1="42.2" x2="381.3" y2="24.8" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+                    </g>
+                    <path d="M 187 41 L 381 23 L 415 36" fill="none" stroke="var(--color-paper-body)" stroke-width="1.25" stroke-linejoin="round" />
+                    <line x1="189.4" y1="41.9" x2="382.8" y2="23.7" stroke="var(--color-paper-muted)" stroke-width="0.65" stroke-opacity="0.72" />
+                    <path d="M 187 41 Q 206 45.2 221 54 L 221 354 Q 202.6 349.6 187 341 Z" fill="var(--color-paper)" stroke="var(--color-paper-body)" stroke-width="1.25" stroke-linejoin="round" />
+                    <g fill="none" stroke-linecap="round">
+                      <line x1="193.1" y1="45.6" x2="193.1" y2="341" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.34" />
+                      <line x1="198.6" y1="47.4" x2="198.6" y2="343.4" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.32" />
+                      <line x1="204.7" y1="49.6" x2="204.7" y2="345.8" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.22" />
+                      <line x1="211.5" y1="52.4" x2="211.5" y2="348.2" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.2" />
+                      <line x1="216.2" y1="54.6" x2="216.2" y2="349.7" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.2" />
+                      <path d="M 187 89 Q 205.4 97.1 221 102" stroke="var(--color-paper-body)" stroke-width="0.95" />
+                      <path d="M 187 92.2 Q 205.4 100.3 221 105.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+                      <path d="M 187 143 Q 205.4 151.1 221 156" stroke="var(--color-paper-body)" stroke-width="0.95" />
+                      <path d="M 187 146.2 Q 205.4 154.3 221 159.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+                      <path d="M 187 239 Q 205.4 247.1 221 252" stroke="var(--color-paper-body)" stroke-width="0.95" />
+                      <path d="M 187 242.2 Q 205.4 250.3 221 255.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+                      <path d="M 187 293 Q 205.4 301.1 221 306" stroke="var(--color-paper-body)" stroke-width="0.95" />
+                      <path d="M 187 296.2 Q 205.4 304.3 221 309.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+                      <polygon points="204,190.7 208.6,197.5 204,204.3 199.4,197.5" fill="none" stroke="var(--color-paper-muted)" stroke-width="0.85" />
+                    </g>
+                    <polygon points="221,54 415,36 415,336 221,354" fill="var(--color-paper-soft)" stroke="var(--color-paper-body)" stroke-width="1.25" stroke-linejoin="round" />
+                    <g fill="var(--color-paper)" stroke="var(--color-border-strong)" stroke-width="1.15">
+                      <circle cx="187" cy="23" r="2.5" />
+                      <circle cx="415" cy="23" r="2.5" />
+                      <circle cx="187" cy="354" r="2.5" />
+                      <circle cx="415" cy="354" r="2.5" />
+                      <circle cx="24" cy="188.5" r="2.4" />
+                      <circle cx="586" cy="188.5" r="2.4" />
+                    </g>
+                  </svg>
+                  {plateBook.cover && (
+                    <div class="home-book-plate__cover-wrap" aria-hidden="true">
+                      <img
+                        src={plateBook.cover}
+                        alt=""
+                        width="194"
+                        height="300"
+                        loading="lazy"
+                        decoding="async"
+                        class="home-book-plate__cover"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div class="home-book-plate__caption">
+                  <h3
+                    class={plateBook.isDevanagari ? "home-book-plate__title home-deva" : "home-book-plate__title"}
+                    lang={plateBook.isDevanagari ? "hi" : undefined}
+                  >
+                    <a class="home-stretched-link" href={`/library/books/${plateBook.slug}`}>
+                      {plateBook.title}
+                    </a>
+                  </h3>
+                  {plateBook.author && (
+                    <p
+                      class={plateBook.isDevanagari ? "home-book-plate__author home-deva" : "home-book-plate__author"}
+                      lang={plateBook.isDevanagari ? "hi" : undefined}
+                    >
+                      {plateBook.author}
+                    </p>
+                  )}
+                </div>
+              </article>
+            )}
+
+            <div class="home-library-index">
+              {indexBooks.map((book) => (
+                <article class="home-library-row">
+                  <h3 class="home-library-row__title">
+                    <a class="home-stretched-link" href={`/library/books/${book.slug}`}>
+                      {book.title}
+                    </a>
+                  </h3>
+                  <p class="home-library-row__meta">
+                    {book.author && <span>{book.author}</span>}
+                    {book.year && <span>{book.year}</span>}
+                    {book.language && <span>{book.language}</span>}
+                  </p>
+                </article>
+              ))}
+              <div class="home-library-index__cta">
+                <a class="home-cta home-cta--secondary" href="/library">Open library &rarr;</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION IV: ABOUT -->
+    <section class="home-band home-band--about" aria-labelledby="about-heading">
+      <div class="home-node home-node--deep" aria-hidden="true"></div>
+      <div class="home-spine" aria-hidden="true"></div>
+
+      <div class="base-layout__container home-band__inner">
+        <div class="home-split home-split--about">
+          <div>
+            <h2 id="about-heading" class="home-about__lead">
+              I&rsquo;m Ritik Patni, a frontend developer with a strong focus on design,
+              accessibility, performance,{" "}
+              <span class="home-about__lead-muted">and reliable user experience.</span>
+            </h2>
+          </div>
+
+          <div class="home-about__body">
+            <div class="home-about__prose">
+              <p>
+                Over the years, I&rsquo;ve worked across product surfaces from websites to email
+                workflows, bootstrapped projects from scratch, and maintained legacy systems while
+                shipping new features. I also enjoy improving developer workflows through tooling
+                and automation.
+              </p>
+              <p class="home-about__prose-muted">
+                Outside code, I spend time documenting wildlife and macro moments. This site brings
+                both sides together: building thoughtful web experiences and sharing field notes
+                from photography.
+              </p>
+            </div>
+            <div class="home-about__links">
+              <a class="home-cta home-cta--primary" href="/about">About &rarr;</a>
+              <a class="home-route-link" href="/resume">Resume</a>
+              <a class="home-route-link" href="/uses">Uses</a>
+              <a class="home-route-link" href="/now">Now</a>
+              <a class="home-route-link" href="/colophon">Colophon</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

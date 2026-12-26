@@ -2,29 +2,33 @@
 import crypto from "node:crypto";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import FloatingLikeButton from "../../components/FloatingLikeButton.astro";
-import HeroMeta from "../../components/HeroMeta.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import SearchMeta from "../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
-import { isLaterUtcDay, isoDate } from "../../utils/date";
+import { formatDisplayDate, isLaterUtcDay, isoDate } from "../../utils/date";
 import { excerpt, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import { documentUri } from "../../utils/standardSite.mjs";
 import { buildBlogPosting } from "../../utils/structuredData";
 import { getTagPages } from "../../utils/tagPages";
+import { BLOG_TAG_META, type BlogTag } from "../../config/tags";
+import "./_slug.scss";
+import "./_floating-like.scss";
 
 export async function getStaticPaths() {
   const posts = await getCollection("blog", ({ data }) => !data.draft);
-  /* Only topics with a page link, so a post never points at a missing /tags/<slug>. */
   const topicLabels = new Map((await getTagPages()).map(({ tag, label }) => [tag, label]));
   return posts.map((post) => ({
     params: { slug: post.id.replace(/\.md$/, "") },
     props: {
       post,
-      topics: post.data.tags.flatMap((tag) => {
-        const label = topicLabels.get(tag);
-        return label ? [{ href: `/tags/${tag}`, label }] : [];
+      topics: post.data.tags.map((tag) => {
+        const linkedLabel = topicLabels.get(tag);
+        return {
+          href: linkedLabel ? `/tags/${tag}` : null,
+          label: linkedLabel ?? BLOG_TAG_META[tag as BlogTag]?.label ?? tag,
+        };
       }),
     },
   }));
@@ -32,30 +36,38 @@ export async function getStaticPaths() {
 
 const { post, topics } = Astro.props;
 const { Content } = await render(post);
+const renderedHtml = post.rendered?.html
+  ? post.rendered.html
+      .replace(
+        /<table\b[\s\S]*?<\/table>/gi,
+        (table) =>
+          `<div class="table-scroll-wrap"><p class="table-scroll-cue" aria-hidden="true">Scroll sideways &rarr;</p><div class="table-scroll-box"><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table">${table}</div></div></div>`,
+      )
+      .replace(
+        /<picture\b[\s\S]*?<\/picture>/gi,
+        (picture) =>
+          `<figure class="diagram-figure">${picture}<button type="button" class="diagram-zoom-btn" data-diagram-zoom-trigger>Tap to zoom diagram</button></figure>`,
+      )
+  : null;
+const postSlug = slugOf(post);
 const reading = readingTimeMinutes(post.body ?? "");
-/* Imported descriptions are often the post's opening sentence; showing it as
-   the lead too would print it twice. Keep it for the meta description only. */
 const leadKey = stripMarkdown(post.data.description).replace(/(\.\.\.|…)$/, "").trim();
 const showLead = Boolean(leadKey) && !stripMarkdown(post.body ?? "").startsWith(leadKey);
-// OG cache-bust: the PNG endpoint URL changes whenever title/description/date change,
-// so platform embed caches (Discord, Twitter) refetch instead of serving a stale card.
-// OG_TEMPLATE changes when the card design itself changes (e.g. its typeface).
+
 const OG_TEMPLATE = "ledger-1";
 const ogVersion = crypto
   .createHash("sha256")
   .update(`${OG_TEMPLATE}|${post.data.title}|${post.data.description}|${post.data.date}`)
   .digest("hex")
   .slice(0, 8);
-const ogImage = `/og/blog/${slugOf(post)}.png?v=${ogVersion}`;
-// Same key the publish script writes, so the page names its real record.
-const standardSiteDocUri = documentUri(slugOf(post), post.data.date);
-// Shown only on a later UTC day than publishing; a same-day fix is not news.
+const ogImage = `/og/blog/${postSlug}.png?v=${ogVersion}`;
+const standardSiteDocUri = documentUri(postSlug, post.data.date);
 const updated = post.data.updated;
-const updatedItems =
-  updated && isLaterUtcDay(updated, post.data.date) ? [{ label: "Updated", date: updated }] : [];
+const showUpdated = Boolean(updated && isLaterUtcDay(updated, post.data.date));
+
 const blogPosting = buildBlogPosting({
   site: Astro.site!,
-  path: `/blog/${slugOf(post)}`,
+  path: `/blog/${postSlug}`,
   image: ogImage,
   title: post.data.title,
   description: post.data.description,
@@ -63,46 +75,177 @@ const blogPosting = buildBlogPosting({
   updated,
   tags: post.data.tags,
 });
-import "./_slug.scss";
-import "./_floating-like.scss";
 ---
 
 <BaseLayout
   title={post.data.title}
   description={post.data.description}
-  path={`/blog/${slugOf(post)}`}
+  path={`/blog/${postSlug}`}
   image={ogImage}
   ogType="article"
 >
-  <link
-    slot="head"
-    rel="site.standard.document"
-    href={standardSiteDocUri}
-  />
+  <link slot="head" rel="site.standard.document" href={standardSiteDocUri} />
   <meta slot="head" property="article:published_time" content={isoDate(post.data.date)} />
   {updated && <meta slot="head" property="article:modified_time" content={isoDate(updated)} />}
   <JsonLd slot="head" data={blogPosting} />
   <SearchMeta slot="head" collection="blog" entry={post} />
-  <section class="slug-hero page-hero page-hero--detail">
-    <div class="slug-hero-content page-hero__inner">
-      <HeroMeta
-        items={[
-          { date: post.data.date },
-          ...updatedItems,
-          post.data.authors.join(" & "),
-          `${reading} min read`,
-        ]}
-        topics={topics}
-      />
-      <h1 class="slug-hero-title page-hero__title">{post.data.title}</h1>
-      {showLead && <p class="slug-hero-lead page-hero__lead" data-pagefind-body>{excerpt(post.data.description)}</p>}
+
+  <div class="post-reading">
+    <div class="post-col">
+      <header class="post-header">
+        <p class="post-meta">
+          <span class="post-meta__item">
+            <time datetime={isoDate(post.data.date)}>{formatDisplayDate(post.data.date)}</time>
+          </span>
+          {showUpdated && updated && (
+            <span class="post-meta__item post-meta__updated">
+              Updated <time datetime={isoDate(updated)}>{formatDisplayDate(updated)}</time>
+            </span>
+          )}
+          <span class="post-meta__item">{post.data.authors.join(" & ")}</span>
+          <span class="post-meta__item">{reading} min read</span>
+        </p>
+
+        <h1 class="post-title" data-post-title-slug={postSlug}>{post.data.title}</h1>
+
+        {showLead && (
+          <p class="post-lead" data-pagefind-body>{excerpt(post.data.description)}</p>
+        )}
+
+        {topics.length > 0 && (
+          <div class="post-tags" aria-label="Topics">
+            {topics.map((topic) =>
+              topic.href ? (
+                <a class="topic-chip" href={topic.href}>{topic.label}</a>
+              ) : (
+                <span class="topic-unlinked">{topic.label}</span>
+              ),
+            )}
+          </div>
+        )}
+      </header>
+
+      <article class="slug-prose" data-pagefind-body>
+        {renderedHtml ? <Fragment set:html={renderedHtml} /> : <Content />}
+      </article>
+
+      <nav class="post-end" aria-label="Back to notes">
+        <a class="all-notes-link" href="/blog">
+          <span aria-hidden="true">&larr;</span> All notes
+        </a>
+      </nav>
     </div>
-  </section>
 
-  <!-- Prose content — wider column -->
-  <article class="slug-prose" data-pagefind-body>
-    <Content />
-  </article>
+    <dialog class="diagram-lightbox" data-diagram-lightbox aria-labelledby="diagram-lightbox-title">
+      <div class="diagram-lightbox__bar">
+        <span class="diagram-lightbox__title" id="diagram-lightbox-title" data-diagram-lightbox-title>
+          Diagram
+        </span>
+        <button type="button" class="diagram-lightbox__close" data-diagram-lightbox-close>
+          Close
+        </button>
+      </div>
+      <div class="diagram-lightbox__body">
+        <img src="" alt="" data-diagram-lightbox-img />
+      </div>
+    </dialog>
 
-  <FloatingLikeButton slug={slugOf(post)} title={post.data.title} />
+    <FloatingLikeButton slug={postSlug} title={post.data.title} />
+  </div>
 </BaseLayout>
+
+<script is:inline data-astro-rerun>
+  (() => {
+    const prose = document.querySelector(".slug-prose");
+    if (!prose) return;
+
+    window.__rpPostEnhanceAbort?.abort();
+    const controller = new AbortController();
+    window.__rpPostEnhanceAbort = controller;
+    document.addEventListener("astro:before-swap", () => controller.abort(), {
+      once: true,
+      signal: controller.signal,
+    });
+
+    /* Sync diagram <picture><source> with visitor-selected data-theme so light/dark
+       toggling switches diagrams immediately instead of waiting on OS color scheme. */
+    const pictures = [...prose.querySelectorAll("picture")];
+    const syncDiagramTheme = () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      pictures.forEach((pic) => {
+        const darkSource = pic.querySelector('source[srcset*=".dark."]');
+        if (darkSource) {
+          darkSource.setAttribute("media", isDark ? "all" : "not all");
+        }
+      });
+    };
+
+    if (pictures.length > 0) {
+      syncDiagramTheme();
+      const themeObserver = new MutationObserver(syncDiagramTheme);
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+      controller.signal.addEventListener("abort", () => themeObserver.disconnect());
+    }
+
+    /* Mobile tap-to-zoom for diagrams: enhances each <picture> inside prose with
+       a 44px button shown on narrow viewports, opening the shared native <dialog>. */
+    const dialog = document.querySelector("[data-diagram-lightbox]");
+    const dialogImg = dialog?.querySelector("[data-diagram-lightbox-img]");
+    const dialogTitle = dialog?.querySelector("[data-diagram-lightbox-title]");
+    const closeBtn = dialog?.querySelector("[data-diagram-lightbox-close]");
+    let lastTrigger = null;
+
+    const openDiagram = (pic, trigger) => {
+      if (!(dialog instanceof HTMLDialogElement) || !(dialogImg instanceof HTMLImageElement)) return;
+      const img = pic.querySelector("img");
+      if (!img) return;
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const darkSource = pic.querySelector('source[srcset*=".dark."]');
+      const src = (isDark && darkSource?.getAttribute("srcset")) || img.currentSrc || img.src;
+      dialogImg.src = src;
+      dialogImg.alt = img.alt || "Diagram";
+      if (dialogTitle) {
+        const shortLabel = (img.alt || "Diagram").split(":")[0].trim();
+        dialogTitle.textContent = shortLabel || "Diagram";
+      }
+      lastTrigger = trigger;
+      if (!dialog.open) dialog.showModal();
+    };
+
+    prose.querySelectorAll("[data-diagram-zoom-trigger]").forEach((btn) => {
+      const pic = btn.closest(".diagram-figure")?.querySelector("picture");
+      if (!pic) return;
+      btn.addEventListener("click", () => openDiagram(pic, btn), {
+        signal: controller.signal,
+      });
+    });
+
+    if (dialog instanceof HTMLDialogElement) {
+      closeBtn?.addEventListener(
+        "click",
+        () => dialog.close(),
+        { signal: controller.signal },
+      );
+      dialog.addEventListener(
+        "click",
+        (event) => {
+          if (event.target === dialog) dialog.close();
+        },
+        { signal: controller.signal },
+      );
+      dialog.addEventListener(
+        "close",
+        () => {
+          if (lastTrigger instanceof HTMLElement && lastTrigger.isConnected) {
+            lastTrigger.focus();
+          }
+          lastTrigger = null;
+        },
+        { signal: controller.signal },
+      );
+    }
+  })();
+</script>

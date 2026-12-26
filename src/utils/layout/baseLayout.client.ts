@@ -1,3 +1,5 @@
+import { bindPostTitleGlide } from "./postTitleGlide.client";
+
 const storageKey = "rp-theme";
 
 interface BaseLayoutInitOptions {
@@ -417,6 +419,7 @@ export function initBaseLayoutClient(_options: BaseLayoutInitOptions = {}) {
   applyResolvedTheme();
   bindSystemTheme();
   bindMotionModality();
+  bindPostTitleGlide();
   bindThemeToggle();
   bindMobileNav();
   bindHeaderHeight();
