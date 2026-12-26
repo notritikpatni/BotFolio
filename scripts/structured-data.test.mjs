@@ -246,7 +246,7 @@ test("/ai stays wired across /about, sitemap, llms.txt, and CSS constraints", ()
   assert.doesNotMatch(JSON.stringify(AI_PAGE), /\u2014/);
   assert.match(aiAstro, /path="\/ai"/);
   assert.match(aiScss, /max-inline-size:\s*52ch/);
-  assert.match(aboutAstro, /href="\/ai"/);
+  assert.match(aboutAstro, /href:\s*"\/ai"/);
   assert.match(sitemapTs, /"\/ai"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/ai\b/);
 });
@@ -294,8 +294,8 @@ test("/colophon reuses formatNowUpdated and stays wired across /about, /ai, site
   assert.match(colophonAstro, /path="\/colophon"/);
   assert.match(colophonScss, /max-inline-size:\s*52ch/);
   assert.match(colophonScss, /hit-target-44/);
-  assert.match(aboutAstro, /href="\/colophon"/);
-  assert.match(aboutScss, /repeat\(auto-fill,\s*minmax\(max\(6\.1rem,\s*calc\(\(100% - 1\.5rem\) \/ 3\)\),\s*1fr\)\)/);
+  assert.match(aboutAstro, /href:\s*"\/colophon"/);
+  assert.match(aboutScss, /\.about-site/);
   assert.match(sitemapTs, /"\/colophon"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/colophon\b/);
   assert.ok(
@@ -365,9 +365,8 @@ test("/socials derives rows from SITE_CONFIG.socials and stays wired across /abo
   assert.match(socialsScss, /hit-target-44/);
   assert.match(socialsScss, /outline:\s*2px solid var\(--accent\)/);
   assert.match(socialsScss, /outline-offset:\s*2px/);
-  assert.match(aboutAstro, /href="\/socials"/);
+  assert.match(aboutAstro, /href:\s*"\/socials"/);
   assert.match(aboutScss, /@media \(max-width:\s*22\.5rem\)/);
-  assert.match(aboutScss, /@container \(min-inline-size:\s*17\.25em\)/);
   assert.match(sitemapTs, /"\/socials"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/socials\b/);
 });

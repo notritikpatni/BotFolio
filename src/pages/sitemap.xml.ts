@@ -17,6 +17,7 @@ export async function GET(context: APIContext) {
     "/",
     "/coding",
     "/about",
+    "/contact",
     "/blog",
     "/archive",
     "/search",
@@ -31,7 +32,6 @@ export async function GET(context: APIContext) {
     "/photography",
     "/resume",
     "/tags",
-    /* /contact is a noindex redirect stub to /about#connect — not listed. */
   ];
 
   const blog = await getCollection("blog", ({ data }) => !data.draft);

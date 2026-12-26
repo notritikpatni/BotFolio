@@ -1,9 +1,117 @@
 ---
-// Contact merged into About: this is a redirect stub, not a page. It is kept
-// out of the sitemap and marked noindex; the canonical points at the target.
+import ebGaramondItalicUrl from "@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2?url";
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import ConnectBand from "../../components/ConnectBand.astro";
+import { buildWebPage } from "../../utils/structuredData";
+
+const description =
+  "For product work, visual projects, CSS craft, or a quick note.";
 ---
-<title>Contact</title>
-<meta name="robots" content="noindex, follow" />
-<link rel="canonical" href={new URL("/about", Astro.site).toString()} />
-<meta http-equiv="refresh" content="0;url=/about#connect" />
-<script is:inline>window.location.replace("/about#connect");</script>
+
+<BaseLayout
+  title="Contact"
+  description={description}
+  path="/contact"
+  footerVariant="compact"
+>
+  <link
+    slot="head"
+    rel="preload"
+    href={ebGaramondItalicUrl}
+    as="font"
+    type="font/woff2"
+    crossorigin
+  />
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/contact",
+      title: "Contact",
+      description,
+    })}
+  />
+  <div class="contact-page">
+    <section
+      class="base-layout__container contact-hero"
+      aria-labelledby="contact-page-heading"
+    >
+      <h1 id="contact-page-heading" class="contact-hero__title">Contact</h1>
+      <p class="contact-hero__lead">{description}</p>
+    </section>
+
+    <ConnectBand variant="contact" />
+  </div>
+</BaseLayout>
+
+<style lang="scss">
+  .contact-page {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .contact-hero {
+    padding-block: 3rem 2.75rem;
+
+    &__title {
+      margin: 0 0 0.75rem;
+      font-family: var(--font-serif);
+      font-size: 3.5rem;
+      font-weight: 400;
+      line-height: 1.06;
+      letter-spacing: -0.018em;
+      color: var(--color-text);
+    }
+
+    &__lead {
+      margin: 0;
+      max-inline-size: 62ch;
+      font-size: 1.125rem;
+      line-height: 1.55;
+      color: var(--color-text-muted);
+    }
+  }
+
+  @media (max-width: 64rem) {
+    .contact-hero {
+      padding-block: 2.25rem 2.125rem;
+
+      &__title {
+        margin-block-end: 0.625rem;
+        font-size: 2.75rem;
+        line-height: 1.08;
+        letter-spacing: -0.016em;
+      }
+
+      &__lead {
+        font-size: 1.0625rem;
+      }
+    }
+  }
+
+  @media (max-width: 44rem) {
+    .contact-hero {
+      padding-block: 2rem 1.75rem;
+
+      &__title {
+        font-size: 2.625rem;
+      }
+    }
+  }
+
+  @media (max-width: 22.5rem) {
+    .contact-hero {
+      padding-block: 1.625rem 1.5rem;
+
+      &__title {
+        font-size: 2.25rem;
+      }
+
+      &__lead {
+        font-size: 1rem;
+      }
+    }
+  }
+</style>
