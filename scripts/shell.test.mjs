@@ -203,3 +203,13 @@ test("motion CSS has no transition: all and no blanket reduced-motion override",
     "Built CSS must not contain blanket reduced-motion 0.01ms override",
   );
 });
+
+test("no-JS theme follows OS prefers-color-scheme instead of forcing dark", async () => {
+  const html = await readFile(join(distDir, "index.html"), "utf8");
+  const htmlTag = html.match(/<html\b[^>]*>/i)?.[0] ?? "";
+  assert.ok(!/\bdata-theme=/i.test(htmlTag), "<html> should not hard-code data-theme for no-JS visitors");
+
+  const cssFiles = await walk(distDir, ".css");
+  const allCss = (await Promise.all(cssFiles.map((f) => readFile(f, "utf8")))).join("\n");
+  assert.match(allCss, /prefers-color-scheme\s*:\s*dark/i, "Built CSS must support prefers-color-scheme: dark without JS");
+});

@@ -1,11 +1,128 @@
 /* ==========================================================================
    Redesign design tokens (Approved Flow 0 Doop canvas).
-   Theme is visitor-owned (saved choice, then system preference).
-   Theme-independent tokens live on plain :root so responsive media queries
+   Theme is visitor-owned (saved choice, then system preference, light fallback).
+   No-JS visitors follow OS prefers-color-scheme automatically via CSS;
+   theme-independent tokens live on plain :root so responsive media queries
    (like --gutter) win cleanly in both dark and light themes.
    ========================================================================== */
 
+@mixin theme-light-colors {
+  --color-bg: #f5efe8;
+  --color-bg-deep: #ede3d8;
+  --color-bg-mat: #eae0d5;
+  --color-surface: #fbf7f2;
+  --color-paper: #e8dacf;
+  --color-paper-soft: #f3eae2;
+
+  --color-text: #11150f;
+  --color-text-muted: #403b2a;
+  --color-text-subtle: #5c4736;
+  --color-paper-text: #050405;
+  --color-paper-body: #11150f;
+  --color-paper-muted: #372b1e;
+  --color-paper-subtle: #403b2a;
+
+  --color-accent: #6b4226;
+  --color-accent-strong: #725946;
+  --color-border: #c4b1a0;
+  --color-border-strong: #725946;
+  --color-border-paper: #9d7d64;
+
+  --color-btn-primary-bg: #11150f;
+  --color-btn-primary-fg: #f5efe8;
+  --color-btn-primary-hover: #372b1e;
+
+  --color-press-bg: #e4d7c8;
+  --color-press-paper-bg: #d9c5b4;
+  --color-scrim: rgba(17, 21, 15, 0.38);
+
+  --color-selection-bg: #372b1e;
+  --color-selection-fg: #f5efe8;
+  --color-selection-paper-bg: #11150f;
+  --color-selection-paper-fg: #e8dacf;
+
+  --color-focus: #11150f;
+  --color-focus-paper: #050405;
+
+  --color-lightbox-bg: #050405;
+  --color-lightbox-text: #f7f4ed;
+  --color-lightbox-muted: #d9d3c4;
+
+  --color-code-bg: #011627;
+  --color-code-border: #372b1e;
+  --color-code-text: #d6deeb;
+  --color-code-comment: #6d8484;
+  --color-code-keyword: #c792ea;
+  --color-code-string: #ecc48d;
+  --color-code-fn: #82aaff;
+  --color-code-num: #f78c6c;
+  --color-code-punct: #7fdbca;
+  --color-scrollbar-thumb: rgba(214, 222, 235, 0.28);
+
+  --color-shadow-near: rgba(17, 21, 15, 0.08);
+  --color-shadow-far: rgba(17, 21, 15, 0.14);
+}
+
+@mixin theme-dark-colors {
+  --color-bg: #11150f;
+  --color-bg-deep: #0c100b;
+  --color-bg-mat: #050405;
+  --color-surface: #1a1f17;
+  --color-paper: #e8dacf;
+  --color-paper-soft: #f3eae2;
+
+  --color-text: #e8dacf;
+  --color-text-muted: #caaa90;
+  --color-text-subtle: #b58b66;
+  --color-paper-text: #050405;
+  --color-paper-body: #11150f;
+  --color-paper-muted: #372b1e;
+  --color-paper-subtle: #403b2a;
+
+  --color-accent: #caaa90;
+  --color-accent-strong: #b58b66;
+  --color-border: #4a4b37;
+  --color-border-strong: #725946;
+  --color-border-paper: #9d7d64;
+
+  --color-btn-primary-bg: #e8dacf;
+  --color-btn-primary-fg: #050405;
+  --color-btn-primary-hover: #caaa90;
+
+  --color-press-bg: #242a1f;
+  --color-press-paper-bg: #d9c5b4;
+  --color-scrim: rgba(5, 4, 5, 0.68);
+
+  --color-selection-bg: #caaa90;
+  --color-selection-fg: #050405;
+  --color-selection-paper-bg: #11150f;
+  --color-selection-paper-fg: #e8dacf;
+
+  --color-focus: #e8dacf;
+  --color-focus-paper: #11150f;
+
+  --color-lightbox-bg: #050405;
+  --color-lightbox-text: #f7f4ed;
+  --color-lightbox-muted: #d9d3c4;
+
+  --color-code-bg: #011627;
+  --color-code-border: #274156;
+  --color-code-text: #d6deeb;
+  --color-code-comment: #6d8484;
+  --color-code-keyword: #c792ea;
+  --color-code-string: #ecc48d;
+  --color-code-fn: #82aaff;
+  --color-code-num: #f78c6c;
+  --color-code-punct: #7fdbca;
+  --color-scrollbar-thumb: rgba(214, 222, 235, 0.28);
+
+  --color-shadow-near: rgba(5, 4, 5, 0.28);
+  --color-shadow-far: rgba(5, 4, 5, 0.42);
+}
+
 :root {
+  @include theme-light-colors;
+
   /* Radii */
   --radius-xs: 2px;
   --radius-sm: 4px;
@@ -82,109 +199,21 @@
   --font-devanagari: var(--font-deva);
 }
 
-/* Dark theme palette (forest ground, warm sand ink, paper contact plate) */
-:root,
-:root[data-theme="dark"],
-[data-theme="dark"] {
-  --color-bg: #11150f;
-  --color-bg-deep: #0c100b;
-  --color-bg-mat: #050405;
-  --color-surface: #1a1f17;
-  --color-paper: #e8dacf;
-  --color-paper-soft: #f3eae2;
-
-  --color-text: #e8dacf;
-  --color-text-muted: #caaa90;
-  --color-text-subtle: #b58b66;
-  --color-paper-text: #050405;
-  --color-paper-body: #11150f;
-  --color-paper-muted: #372b1e;
-  --color-paper-subtle: #403b2a;
-
-  --color-accent: #caaa90;
-  --color-accent-strong: #b58b66;
-  --color-border: #4a4b37;
-  --color-border-strong: #725946;
-  --color-border-paper: #9d7d64;
-
-  --color-btn-primary-bg: #e8dacf;
-  --color-btn-primary-fg: #050405;
-  --color-btn-primary-hover: #caaa90;
-
-  --color-press-bg: #242a1f;
-  --color-press-paper-bg: #d9c5b4;
-  --color-scrim: rgba(5, 4, 5, 0.68);
-
-  --color-selection-bg: #caaa90;
-  --color-selection-fg: #050405;
-  --color-selection-paper-bg: #11150f;
-  --color-selection-paper-fg: #e8dacf;
-
-  --color-focus: #e8dacf;
-  --color-focus-paper: #11150f;
-
-  --color-lightbox-bg: #050405;
-  --color-lightbox-text: #f7f4ed;
-  --color-lightbox-muted: #d9d3c4;
-
-  --color-code-bg: #011627;
-  --color-code-border: #274156;
-  --color-code-text: #d6deeb;
-  --color-code-comment: #6d8484;
-  --color-code-keyword: #c792ea;
-  --color-code-string: #ecc48d;
-  --color-code-fn: #82aaff;
-  --color-code-num: #f78c6c;
-  --color-code-punct: #7fdbca;
-  --color-scrollbar-thumb: rgba(214, 222, 235, 0.28);
-
-  --color-shadow-near: rgba(5, 4, 5, 0.28);
-  --color-shadow-far: rgba(5, 4, 5, 0.42);
+/* Follow system dark scheme automatically when no explicit light choice is set. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    @include theme-dark-colors;
+  }
 }
 
-/* Light theme palette (warm linen ground, forest ink, paper contact plate) */
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  @include theme-dark-colors;
+}
+
 :root[data-theme="light"],
 [data-theme="light"] {
-  --color-bg: #f5efe8;
-  --color-bg-deep: #ede3d8;
-  --color-bg-mat: #eae0d5;
-  --color-surface: #fbf7f2;
-  --color-paper: #e8dacf;
-  --color-paper-soft: #f3eae2;
-
-  --color-text: #11150f;
-  --color-text-muted: #403b2a;
-  --color-text-subtle: #5c4736;
-  --color-paper-text: #050405;
-  --color-paper-body: #11150f;
-  --color-paper-muted: #372b1e;
-  --color-paper-subtle: #403b2a;
-
-  --color-accent: #6b4226;
-  --color-accent-strong: #725946;
-  --color-border: #c4b1a0;
-  --color-border-strong: #725946;
-  --color-border-paper: #9d7d64;
-
-  --color-btn-primary-bg: #11150f;
-  --color-btn-primary-fg: #f5efe8;
-  --color-btn-primary-hover: #372b1e;
-
-  --color-press-bg: #e4d7c8;
-  --color-press-paper-bg: #d9c5b4;
-  --color-scrim: rgba(17, 21, 15, 0.38);
-
-  --color-selection-bg: #372b1e;
-  --color-selection-fg: #f5efe8;
-  --color-selection-paper-bg: #11150f;
-  --color-selection-paper-fg: #e8dacf;
-
-  --color-focus: #11150f;
-  --color-focus-paper: #050405;
-
-  --color-code-border: #372b1e;
-  --color-shadow-near: rgba(17, 21, 15, 0.08);
-  --color-shadow-far: rgba(17, 21, 15, 0.14);
+  @include theme-light-colors;
 }
 
 @media (max-width: 64rem) {

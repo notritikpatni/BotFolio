@@ -13,6 +13,7 @@
 }
 
 @media print {
+  :root:has(.resume),
   :root[data-theme]:has(.resume) {
     color-scheme: light;
     -webkit-print-color-adjust: exact;

@@ -124,8 +124,19 @@
   }
 
   :root[data-theme="light"] & .base-layout__theme-icon--sun,
-  :root[data-theme="dark"] & .base-layout__theme-icon--moon {
+  :root[data-theme="dark"] & .base-layout__theme-icon--moon,
+  :root:not([data-theme]) & .base-layout__theme-icon--sun {
     display: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) & .base-layout__theme-icon--sun {
+      display: block;
+    }
+
+    :root:not([data-theme]) & .base-layout__theme-icon--moon {
+      display: none;
+    }
   }
 
   &__main {
@@ -252,6 +263,7 @@ html[data-theme-switching] *::after {
 /* Mobile menu toggle: hidden above 44rem and when JS is disabled. */
 .nav-menu-toggle {
   display: none;
+  font-size: 0.875rem;
 }
 
 .nav-menu-toggle__icon {

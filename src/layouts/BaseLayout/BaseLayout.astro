@@ -75,7 +75,6 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
 <!doctype html>
 <html
   lang="en"
-  data-theme="dark"
   transition:name="page-root"
   transition:animate="none"
 >
@@ -86,7 +85,8 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
       (() => {
         const THEME_STORAGE_KEY = "rp-theme";
 
-        /* Theme is visitor-owned: stored choice -> system preference -> dark.
+        /* Theme is visitor-owned: stored choice -> system preference -> light.
+           No-JS visitors follow OS prefers-color-scheme via CSS (v2-tokens.scss).
            Runs before first paint and on every ClientRouter swap. */
         const resolveTheme = () => {
           try {
@@ -99,11 +99,11 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
           }
 
           try {
-            return window.matchMedia("(prefers-color-scheme: light)").matches
-              ? "light"
-              : "dark";
+            return window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
           } catch {
-            return "dark";
+            return "light";
           }
         };
 

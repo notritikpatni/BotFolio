@@ -38,7 +38,7 @@ const flipTheme = (theme: "light" | "dark") => {
 
 const systemThemeQuery = (): MediaQueryList | null =>
   typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-color-scheme: light)")
+    ? window.matchMedia("(prefers-color-scheme: dark)")
     : null;
 
 const reducedMotionQuery = (): MediaQueryList | null =>
@@ -47,9 +47,9 @@ const reducedMotionQuery = (): MediaQueryList | null =>
     : null;
 
 /* Resolution order (mirrors inline pre-paint script in BaseLayout.astro):
-   stored choice -> system preference -> dark. */
+   stored choice -> system preference -> light. */
 const resolveTheme = (): "light" | "dark" =>
-  readStoredTheme() ?? (systemThemeQuery()?.matches ? "light" : "dark");
+  readStoredTheme() ?? (systemThemeQuery()?.matches ? "dark" : "light");
 
 const applyResolvedTheme = () => {
   applyTheme(resolveTheme());
@@ -69,7 +69,7 @@ const bindSystemTheme = () => {
       return;
     }
 
-    flipTheme(event.matches ? "light" : "dark");
+    flipTheme(event.matches ? "dark" : "light");
     const toggleButton = document.getElementById("themeToggle");
     if (toggleButton instanceof HTMLButtonElement) {
       syncThemeToggle(toggleButton);
