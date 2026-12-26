@@ -8,7 +8,7 @@ import { getCollection } from "astro:content";
 import { dateTimestamp, formatDisplayDate, isoDate } from "../../utils/date";
 import { pickFeaturedPost } from "../../utils/featuredPost";
 import { readingListItems, readingListSummary } from "../../utils/readingList";
-import { extractCoverImage } from "../../utils/library";
+import { getCurrentBook, getFinishedBooks, isDevanagari } from "../../utils/library";
 import { photographyGalleryData, type GalleryImage } from "../../data/photography";
 import { frameSlug } from "../../utils/photography/photographyLightbox.items";
 import { BLOG_TAG_META, type BlogTag } from "../../config/tags";
@@ -44,13 +44,12 @@ const allBlogEntries = (await getCollection("blog", ({ data }) => !data.draft)).
   (a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date),
 );
 const allNewsletterEntries = await getCollection("newsletter", ({ data }) => !data.draft);
-const allBooks = (await getCollection("books", ({ data }) => !data.draft)).sort(
-  (a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date),
-);
+const currentBook = getCurrentBook();
+const finishedBooks = getFinishedBooks();
 
 const notesCount = allBlogEntries.length + allNewsletterEntries.length;
 const frameCount = photographyGalleryData.length;
-const booksCount = allBooks.length;
+const booksCount = finishedBooks.length;
 
 /* Hero specimen: Red-Headed Vulture photo + metadata from manifest. */
 const vultureFrame = findFrame("red-headed-vulture-wings.jpg") ?? photographyGalleryData[0];
@@ -147,22 +146,41 @@ const readingDigests = allBlogEntries
     };
   });
 
-/* Library section: most recent book plate + 5 recent finished books from collection
-   (Task 3 replaces this with Readwise Books currently_reading snapshot). */
+/* Library section: real currently-reading book from Readwise Books snapshot
+   on the engraved plate + 5 most recently finished books in the index. */
 const formatLanguage = (lang: string) =>
   lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : "";
 
-const homeBooks = allBooks.map((book) => ({
-  slug: slugOf(book),
-  title: book.data.title,
-  author: book.data.author,
-  year: book.data.published_year,
-  language: formatLanguage(book.data.language),
-  cover: extractCoverImage(book.body ?? ""),
-  isDevanagari: /[\u0900-\u097F]/.test(book.data.title),
+const homeBooks = finishedBooks.map((book) => ({
+  slug: book.slug,
+  href: `/library/books/${book.slug}`,
+  title: book.title,
+  author: book.author,
+  year: book.publishedYear || "",
+  language: formatLanguage(book.language),
+  cover: book.cover ?? "",
+  isDevanagari: isDevanagari(book.title),
+  isAuthorDevanagari: isDevanagari(book.author),
 }));
 
-const plateBook = homeBooks.find((b) => b.cover) ?? homeBooks[0];
+const plateBook = currentBook
+  ? {
+      label: "Currently reading",
+      slug: currentBook.slug,
+      href: "/library",
+      title: currentBook.title,
+      author: currentBook.author,
+      cover: currentBook.cover ?? "",
+      isDevanagari: isDevanagari(currentBook.title),
+      isAuthorDevanagari: isDevanagari(currentBook.author),
+    }
+  : homeBooks[0]
+    ? {
+        label: "Most recent",
+        ...homeBooks[0],
+      }
+    : null;
+
 const indexBooks = homeBooks
   .filter((b) => b.slug !== plateBook?.slug)
   .slice(0, 5);
@@ -697,7 +715,7 @@ const indexBooks = homeBooks
                 <span class="home-brk home-brk--lg home-brk--bl" aria-hidden="true"></span>
                 <span class="home-brk home-brk--lg home-brk--br" aria-hidden="true"></span>
 
-                <div class="home-book-plate__label">Most recent</div>
+                <div class="home-book-plate__label">{plateBook.label}</div>
 
                 <div class="home-book-plate__art">
                   <svg
@@ -783,14 +801,14 @@ const indexBooks = homeBooks
                     class={plateBook.isDevanagari ? "home-book-plate__title home-deva" : "home-book-plate__title"}
                     lang={plateBook.isDevanagari ? "hi" : undefined}
                   >
-                    <a class="home-stretched-link" href={`/library/books/${plateBook.slug}`}>
+                    <a class="home-stretched-link" href={plateBook.href}>
                       {plateBook.title}
                     </a>
                   </h3>
                   {plateBook.author && (
                     <p
-                      class={plateBook.isDevanagari ? "home-book-plate__author home-deva" : "home-book-plate__author"}
-                      lang={plateBook.isDevanagari ? "hi" : undefined}
+                      class={plateBook.isAuthorDevanagari ? "home-book-plate__author home-deva" : "home-book-plate__author"}
+                      lang={plateBook.isAuthorDevanagari ? "hi" : undefined}
                     >
                       {plateBook.author}
                     </p>
@@ -802,8 +820,11 @@ const indexBooks = homeBooks
             <div class="home-library-index">
               {indexBooks.map((book) => (
                 <article class="home-library-row">
-                  <h3 class="home-library-row__title">
-                    <a class="home-stretched-link" href={`/library/books/${book.slug}`}>
+                  <h3
+                    class={book.isDevanagari ? "home-library-row__title home-deva" : "home-library-row__title"}
+                    lang={book.isDevanagari ? "hi" : undefined}
+                  >
+                    <a class="home-stretched-link" href={book.href}>
                       {book.title}
                     </a>
                   </h3>

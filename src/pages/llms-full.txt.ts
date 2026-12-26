@@ -1,6 +1,7 @@
 import type { APIContext } from "astro";
 import { getCollection } from "astro:content";
 import { dateTimestamp, toDate, type DateInput } from "../utils/date";
+import { getFinishedBooks } from "../utils/library";
 import { slugOf } from "../utils/slug";
 
 const SITE = (context: APIContext) =>
@@ -19,7 +20,7 @@ export async function GET(context: APIContext) {
 
   const blog = await getCollection("blog", ({ data }) => !data.draft);
   const newsletter = await getCollection("newsletter", ({ data }) => !data.draft);
-  const books = await getCollection("books", ({ data }) => !data.draft);
+  const books = getFinishedBooks();
   const highlights = await getCollection("highlights", ({ data }) => !data.draft);
   const resources = await getCollection("resources", ({ data }) => !data.draft);
 
@@ -39,11 +40,11 @@ export async function GET(context: APIContext) {
       date: p.data.date,
     })),
     ...books.map((p) => ({
-      title: p.data.title,
-      url: `${site}/library/books/${slugOf(p)}`,
-      description: p.data.description,
-      body: p.body ?? "",
-      date: p.data.date,
+      title: p.title,
+      url: `${site}/library/books/${p.slug}`,
+      description: p.description ?? `${p.title}${p.author ? ` by ${p.author}` : ""}`,
+      body: (p.inlineNotes ?? []).join("\n\n"),
+      date: `${p.finishedDateIso}T00:00:00.000Z`,
     })),
     ...highlights.map((p) => ({
       title: p.data.title,

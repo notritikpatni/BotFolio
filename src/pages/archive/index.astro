@@ -13,6 +13,7 @@ import {
   type ArchiveFilter,
 } from "../../utils/archive";
 import { formatDayMonth, isoDate } from "../../utils/date";
+import { toArchiveBookEntries } from "../../utils/library";
 import "../blog/_blog.scss";
 import "../tags/_tags.scss";
 import "./_archive.scss";
@@ -20,7 +21,7 @@ import "./_archive.scss";
 const entries = buildArchive({
   blog: await getCollection("blog"),
   newsletter: await getCollection("newsletter"),
-  books: await getCollection("books"),
+  books: toArchiveBookEntries(),
   highlights: await getCollection("highlights"),
 });
 const years = groupByYear(entries);

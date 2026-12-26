@@ -1,4 +1,5 @@
 import { bindPostTitleGlide } from "./postTitleGlide.client";
+import { bindBookCoverGlide } from "./bookCoverGlide.client";
 
 const storageKey = "rp-theme";
 
@@ -426,6 +427,7 @@ export function initBaseLayoutClient(_options: BaseLayoutInitOptions = {}) {
   bindSystemTheme();
   bindMotionModality();
   bindPostTitleGlide();
+  bindBookCoverGlide();
   bindThemeToggle();
   bindMobileNav();
   bindHeaderHeight();

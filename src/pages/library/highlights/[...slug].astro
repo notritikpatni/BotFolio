@@ -2,9 +2,15 @@
 import BaseLayout from "../../../layouts/BaseLayout/BaseLayout.astro";
 import SearchMeta from "../../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
-import { formatDisplayDate } from "../../../utils/date";
-import { findRelatedBook, getHighlightMeta } from "../../../utils/library";
+import {
+  findRelatedBook,
+  getFinishedBooks,
+  getHighlightMeta,
+  isDevanagari,
+  splitBilingualTitle,
+} from "../../../utils/library";
 import { slugOf } from "../../../utils/slug";
+import "./_slug.scss";
 
 export async function getStaticPaths() {
   const items = await getCollection("highlights", ({ data }) => !data.draft);
@@ -16,44 +22,148 @@ export async function getStaticPaths() {
 
 const { item } = Astro.props;
 const { Content } = await render(item);
-const books = (await getCollection("books"))
-  .filter(({ data }) => !data.draft);
+const meta = getHighlightMeta(item);
+const finishedBooks = getFinishedBooks();
+const highlightSlug = slugOf(item);
 const relatedBook =
-  getHighlightMeta(item).sourceType === "readwise-books"
-    ? findRelatedBook(item.data.title, books)
+  meta.sourceType === "readwise-books"
+    ? findRelatedBook(item.data.title, finishedBooks, highlightSlug)
     : null;
-import "./_slug.scss";
+
+const { primary: titlePrimary, secondary: titleSecondary } = splitBilingualTitle(
+  item.data.title,
+);
+const primaryDeva = isDevanagari(titlePrimary);
+const authorDeva = isDevanagari(meta.author);
+const isBookSource = meta.sourceType === "readwise-books";
+const languageLabel = meta.language === "hindi" ? "Hindi" : "English";
+const countLabel = `${meta.highlightCount} ${meta.highlightCount === 1 ? "highlight" : "highlights"}`;
 ---
 
 <BaseLayout
   title={`Highlights from ${item.data.title}`}
-  description={item.data.description}
-  path="/library"
+  description={item.data.description || `Highlights from ${item.data.title}.`}
+  path={`/library/highlights/${highlightSlug}`}
 >
   <SearchMeta slot="head" collection="highlights" entry={item} />
-  <div class="slug">
-    <article class="slug__hero page-hero page-hero--compact">
-      <div class="page-hero__inner">
-        <p class="slug__meta page-hero__meta">{formatDisplayDate(item.data.date)}</p>
-        <h1 class="slug__title page-hero__title">{item.data.title}</h1>
-        <p class="slug__lead page-hero__lead" data-pagefind-body>{item.data.description}</p>
-        {
-          relatedBook ? (
-            <p class="slug__related-linkline">
-              <span>Book:</span>{" "}
-              <a href={`/library/books/${slugOf(relatedBook)}`}>
-                {relatedBook.data.title}
-              </a>
-            </p>
-          ) : null
-        }
-      </div>
-    </article>
 
-    <article class="slug__card">
-      <div class="slug__content" data-pagefind-body>
-        <Content />
+  <div class="hl-main">
+    <div class="hl-col">
+      <div class="top-nav-row">
+        <a class="back-link" href="/library">&larr; Library</a>
       </div>
-    </article>
+
+      <header class="hl-header">
+        <p class="hl-meta-row">
+          <span>{meta.sourceLabel}</span>
+          {meta.highlightCount > 0 && <span>{countLabel}</span>}
+          <span>{languageLabel}</span>
+        </p>
+
+        <h1
+          class:list={["hl-title-en", primaryDeva && "deva"]}
+          lang={primaryDeva ? "hi" : undefined}
+          data-pagefind-body
+        >
+          {titlePrimary}
+          {titleSecondary && (
+            <span class="hl-title-hi deva" lang="hi">
+              {titleSecondary}
+            </span>
+          )}
+        </h1>
+
+        {meta.author && (
+          <p class="hl-author" data-pagefind-body>
+            {isBookSource ? "by " : ""}
+            <span
+              class:list={[authorDeva && "deva"]}
+              lang={authorDeva ? "hi" : undefined}
+            >
+              {meta.author}
+            </span>
+          </p>
+        )}
+
+        {relatedBook ? (
+          <div class="hl-book-ref">
+            {relatedBook.thumb ? (
+              <img
+                class="hl-ref-thumb"
+                src={relatedBook.thumb}
+                alt={`${relatedBook.title} cover`}
+                width="32"
+                height="48"
+                loading="eager"
+                decoding="async"
+              />
+            ) : (
+              <span class="hl-ref-thumb hl-ref-thumb--placeholder" aria-hidden="true"></span>
+            )}
+            <a
+              class="hl-ref-link inline-link"
+              href={`/library/books/${relatedBook.slug}`}
+            >
+              Book: {relatedBook.title} &rarr;
+            </a>
+          </div>
+        ) : meta.sourceUrl ? (
+          <p class="hl-source-row">
+            <a class="hl-ref-link inline-link" href={meta.sourceUrl}>
+              Open source &#8599;
+            </a>
+          </p>
+        ) : null}
+      </header>
+
+      {meta.items.length > 0 ? (
+        <section
+          class="quote-stream"
+          aria-label={isBookSource ? "Book highlights" : "Highlights"}
+          data-pagefind-body
+        >
+          {meta.items.map((quote) => (
+            <figure class="quote-block">
+              <span class="quote-mark quote-mark--hanging" aria-hidden="true">
+                &ldquo;
+              </span>
+              <blockquote
+                class:list={["quote-text", quote.isDevanagari && "quote-text--hi"]}
+                lang={quote.isDevanagari ? "hi" : undefined}
+              >
+                <span class="quote-mark quote-mark--inline" aria-hidden="true">
+                  &ldquo;
+                </span>
+                {quote.text}
+              </blockquote>
+              {quote.note && <p class="quote-note">{quote.note}</p>}
+              {quote.linkUrl && quote.linkLabel && (
+                <figcaption class="quote-foot">
+                  <a class="quote-loc inline-link" href={quote.linkUrl}>
+                    {quote.linkLabel} &#8599;
+                  </a>
+                </figcaption>
+              )}
+            </figure>
+          ))}
+        </section>
+      ) : (
+        <div class="hl-prose" data-pagefind-body>
+          <Content />
+        </div>
+      )}
+
+      <nav class="hl-bottom-nav" aria-label="Highlights navigation">
+        <a class="back-link" href="/library">&larr; Back to Library</a>
+        {relatedBook && (
+          <a
+            class="hl-btn-secondary"
+            href={`/library/books/${relatedBook.slug}`}
+          >
+            Open book page &rarr;
+          </a>
+        )}
+      </nav>
+    </div>
   </div>
 </BaseLayout>

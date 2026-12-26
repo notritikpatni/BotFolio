@@ -39,6 +39,33 @@ export const formatDayMonth = (value: DateInput) =>
 export const isoDate = (value: DateInput) =>
   toDate(value).toISOString().slice(0, 10);
 
+const IST_DISPLAY_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+});
+
+const IST_PARTS_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+
+/* Readwise Books finish dates are stored as IST midnight in UTC (e.g. 18:30Z);
+   format in Asia/Kolkata so they never render a day early. */
+export const formatIstDisplayDate = (value: DateInput) =>
+  threeLetterMonths(IST_DISPLAY_FORMATTER.format(toDate(value)));
+
+export const istIsoDate = (value: DateInput) => {
+  const parts = IST_PARTS_FORMATTER.formatToParts(toDate(value));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
+
+export const istYear = (value: DateInput) => Number(istIsoDate(value).slice(0, 4));
+
 /* Calendar day in UTC, the zone every displayed date uses, as a sortable
    number (20261220), so a time of day never makes two dates differ. */
 const utcDay = (value: DateInput) => {
