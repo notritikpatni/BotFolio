@@ -1,198 +1,337 @@
 ---
 import BaseLayout from "../../../layouts/BaseLayout/BaseLayout.astro";
+import BookPlate from "../../../components/BookPlate.astro";
 import SearchMeta from "../../../components/search/SearchMeta.astro";
-import { getCollection, render } from "astro:content";
-import { formatDisplayDate } from "../../../utils/date";
+import { getCollection } from "astro:content";
+import { formatIstDisplayDate } from "../../../utils/date";
 import {
-  extractCoverImage,
   findBookHighlights,
+  getFinishedBooks,
   getHighlightMeta,
+  isDevanagari,
   normalizeBookDescription,
+  toArchiveBookEntry,
+  type LibraryBook,
 } from "../../../utils/library";
 import { slugOf } from "../../../utils/slug";
+import "./_slug.scss";
 
 export async function getStaticPaths() {
-  const items = await getCollection("books", ({ data }) => !data.draft);
-  return items.map((item) => ({
-    params: { slug: item.id.replace(/\.md$/, "") },
-    props: { item },
+  const books = getFinishedBooks();
+  return books.map((book) => ({
+    params: { slug: book.slug },
+    props: { book },
   }));
 }
 
-const { item } = Astro.props;
-const { Content } = await render(item);
-const highlights = (await getCollection("highlights"))
-  .filter(({ data }) => !data.draft);
-const bookHighlights = findBookHighlights(item.data.title, highlights);
-const coverImage = extractCoverImage(item.body ?? "");
-/* Imported descriptions are mostly Obsidian tags ("Genre:: #genre/fiction");
-   the raw field stays as-is because the library index classifies by it. */
-const description = normalizeBookDescription(item.data.description);
+interface Props {
+  book: LibraryBook;
+}
+
+const { book } = Astro.props;
+const highlights = (await getCollection("highlights")).filter(
+  ({ data }) => !data.draft,
+);
+const bookHighlights = findBookHighlights(book.title, highlights, book.slug);
+const primaryHighlight = bookHighlights[0] ?? null;
+const primaryHighlightMeta = primaryHighlight
+  ? getHighlightMeta(primaryHighlight)
+  : null;
+const primaryHighlightSlug = primaryHighlight ? slugOf(primaryHighlight) : null;
+
+const finishedDisplay = formatIstDisplayDate(book.finishedAt);
+const description = normalizeBookDescription(book.description ?? "");
 const metaDescription =
   description ||
-  `${item.data.title}${item.data.author ? ` by ${item.data.author}` : ""}, from Ritik Patni's reading log.`;
-/* Frontmatter values are lowercase ("english", "non fiction"); match the
-   library filter labels ("English", "Non-fiction"). */
+  `${book.title}${book.author ? ` by ${book.author}` : ""}, from Ritik Patni's reading log.`;
+
 const toLabel = (value: string) => {
   const hyphenated = value.trim().replace(/^non /i, "non-");
   return hyphenated.charAt(0).toUpperCase() + hyphenated.slice(1);
 };
-const hasAdditionalContent = Boolean(
-  (item.body ?? "").replace(/!\[[^\]]*\]\([^)]+\)/g, "").trim(),
-);
-import "./_slug.scss";
+
+const titleDeva = isDevanagari(book.title);
+const authorDeva = isDevanagari(book.author);
+const descDeva = isDevanagari(description);
+
+const previewQuotes = primaryHighlightMeta
+  ? primaryHighlightMeta.items.slice(0, 4)
+  : [];
+const inlineNotes = book.inlineNotes ?? [];
+const showHighlightPreview = previewQuotes.length > 0;
+const showInlineNotes = !showHighlightPreview && inlineNotes.length > 0;
+const hasNotesSection = showHighlightPreview || showInlineNotes;
+
+const starsFilled = book.rating ? "★".repeat(Math.min(5, Math.max(0, book.rating))) : "";
+const starsEmpty = book.rating ? "☆".repeat(Math.max(0, 5 - book.rating)) : "";
 ---
 
 <BaseLayout
-  title={item.data.author ? `${item.data.title} by ${item.data.author}` : item.data.title}
+  title={book.author ? `${book.title} by ${book.author}` : book.title}
   description={metaDescription}
-  path="/library"
+  path={`/library/books/${book.slug}`}
 >
-  <SearchMeta slot="head" collection="books" entry={item} />
-  <div class="slug">
-    <article class="slug__hero page-hero page-hero--media">
-      <div class="slug__book-hero page-hero__inner">
-        <figure class="slug__cover-frame">
-          <img
-            class="slug__cover-image"
-            src={coverImage || "/book-cover-placeholder.svg"}
-            alt={`${item.data.title} cover${coverImage ? "" : " unavailable"}`}
-            width="480"
-            height="720"
-            loading="eager"
-            decoding="async"
-          />
-          <figcaption class="slug__cover-caption">
-            {coverImage ? "Cover" : "Cover unavailable"}
-          </figcaption>
-        </figure>
+  <SearchMeta slot="head" collection="books" entry={toArchiveBookEntry(book)} />
+  {book.cover && (
+    <link
+      slot="head"
+      rel="preload"
+      href={book.cover}
+      as="image"
+      type="image/webp"
+      fetchpriority="high"
+    />
+  )}
 
-        <div class="slug__book-details">
-          <p class="slug__meta page-hero__meta">{formatDisplayDate(item.data.date)}</p>
-          <h1 class="slug__title page-hero__title">{item.data.title}</h1>
-          {description && <p class="slug__lead page-hero__lead" data-pagefind-body>{description}</p>}
-          <ul class="slug__book-meta" aria-label="Book metadata" data-pagefind-body>
-            {
-              item.data.author ? (
-                <li>
-                  <strong>Author:</strong> {item.data.author}
-                </li>
-              ) : null
-            }
-            {
-              item.data.language ? (
-                <li>
-                  <strong>Language:</strong> {toLabel(item.data.language)}
-                </li>
-              ) : null
-            }
-            {
-              item.data.genres?.length ? (
-                <li>
-                  <strong>Genres:</strong> {item.data.genres.map(toLabel).join(", ")}
-                </li>
-              ) : null
-            }
-            {
-              item.data.published_year ? (
-                <li>
-                  <strong>Published:</strong> {item.data.published_year}
-                </li>
-              ) : null
-            }
-            {
-              item.data.publisher ? (
-                <li>
-                  <strong>Publisher:</strong> {item.data.publisher}
-                </li>
-              ) : null
-            }
-            {
-              item.data.isbn13 ? (
-                <li>
-                  <strong>ISBN-13:</strong> {item.data.isbn13}
-                </li>
-              ) : null
-            }
-            {
-              item.data.isbn10 ? (
-                <li>
-                  <strong>ISBN-10:</strong> {item.data.isbn10}
-                </li>
-              ) : null
-            }
-            {
-              item.data.openlibrary_url ? (
-                <li data-pagefind-ignore>
-                  <strong>OpenLibrary:</strong>{" "}
-                  <a
-                    href={item.data.openlibrary_url}
-                  >
-                    View record
-                  </a>
-                </li>
-              ) : null
-            }
-          </ul>
-        </div>
-      </div>
-    </article>
+  <div class="book-main">
+    <div class="top-nav-row">
+      <a class="back-link" href="/library" data-library-back>&larr; Library</a>
+    </div>
 
-    {
-      bookHighlights.length ? (
-        <aside class="slug__related" aria-labelledby="book-notes-title">
-          <div class="slug__related-heading">
-            <div>
-              <p class="slug__related-kicker">From the reading log</p>
-              <h2 id="book-notes-title" class="slug__related-title">
-                Book notes
-              </h2>
-            </div>
-            <span class="slug__related-count">
-              {bookHighlights.length} {bookHighlights.length === 1 ? "note" : "notes"}
+    <section class="book-hero" aria-labelledby="book-heading">
+      <BookPlate
+        title={book.title}
+        author={book.author}
+        cover={book.cover}
+        slug={book.slug}
+        headerLeft={finishedDisplay}
+        eager={true}
+      />
+
+      <div class="book-details" data-book-incoming-text>
+        <h1
+          id="book-heading"
+          class:list={["book-title", titleDeva && "deva"]}
+          lang={titleDeva ? "hi" : undefined}
+          data-pagefind-body
+        >
+          {book.title}
+        </h1>
+
+        {book.author && (
+          <p class="book-author" data-pagefind-body>
+            by{" "}
+            <span
+              class:list={[authorDeva && "deva"]}
+              lang={authorDeva ? "hi" : undefined}
+            >
+              {book.author}
             </span>
+          </p>
+        )}
+
+        {description && (
+          <blockquote
+            class:list={["book-quote-lead", descDeva && "deva"]}
+            lang={descDeva ? "hi" : undefined}
+            data-pagefind-body
+          >
+            {description}
+          </blockquote>
+        )}
+
+        <dl class="facts-list" aria-label="Book metadata" data-pagefind-body>
+          <div class="fact-row">
+            <dt class="fact-term">Logged</dt>
+            <dd class="fact-val">
+              <time datetime={book.finishedDateIso}>{finishedDisplay}</time>
+            </dd>
           </div>
-          <ul class="slug__related-list">
-            {bookHighlights.map((highlight) => {
-              const highlightMeta = getHighlightMeta(highlight);
 
-              return (
-                <li class="slug__related-item">
-                  <a
-                    class="slug__related-link"
-                    href={`/library/highlights/${slugOf(highlight)}`}
-                  >
-                    <span class="slug__related-item-heading">
-                      <span class="slug__related-item-title">
-                        {highlight.data.title}
-                      </span>
-                      <span class="slug__related-meta">
-                        {highlightMeta.highlightCount}{" "}
-                        {highlightMeta.highlightCount === 1
-                          ? "highlight"
-                          : "highlights"}
-                      </span>
-                    </span>
-                    {highlightMeta.preview ? (
-                      <span class="slug__related-preview">
-                        {highlightMeta.preview}
-                      </span>
-                    ) : null}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </aside>
-      ) : null
-    }
+          {book.rating !== null && (
+            <div class="fact-row">
+              <dt class="fact-term">Rating</dt>
+              <dd class="fact-val">
+                <span
+                  class="rating-display"
+                  role="img"
+                  aria-label={`Rated ${book.rating} out of 5`}
+                >
+                  <span class="rating-stars" aria-hidden="true">
+                    {starsFilled}{starsEmpty}
+                  </span>
+                  <span>{book.rating} out of 5</span>
+                </span>
+              </dd>
+            </div>
+          )}
 
-    {hasAdditionalContent ? (
-      <article class="slug__card">
-        <div class="slug__content" data-pagefind-body>
-          <Content />
+          {book.author && (
+            <div class="fact-row">
+              <dt class="fact-term">Author</dt>
+              <dd
+                class:list={["fact-val", authorDeva && "deva"]}
+                lang={authorDeva ? "hi" : undefined}
+              >
+                {book.author}
+              </dd>
+            </div>
+          )}
+
+          <div class="fact-row">
+            <dt class="fact-term">Language</dt>
+            <dd class="fact-val">
+              {book.language === "hindi" ? "Hindi" : "English"}
+            </dd>
+          </div>
+
+          {book.genres && book.genres.length > 0 && (
+            <div class="fact-row">
+              <dt class="fact-term">Genres</dt>
+              <dd class="fact-val">{book.genres.map(toLabel).join(", ")}</dd>
+            </div>
+          )}
+
+          {book.pages !== null && (
+            <div class="fact-row">
+              <dt class="fact-term">Pages</dt>
+              <dd class="fact-val">{book.pages}</dd>
+            </div>
+          )}
+
+          {book.format && (
+            <div class="fact-row">
+              <dt class="fact-term">Format</dt>
+              <dd class="fact-val">{book.format}</dd>
+            </div>
+          )}
+
+          {book.publishedYear && (
+            <div class="fact-row">
+              <dt class="fact-term">Published</dt>
+              <dd class="fact-val">{book.publishedYear}</dd>
+            </div>
+          )}
+
+          {book.publisher && (
+            <div class="fact-row">
+              <dt class="fact-term">Publisher</dt>
+              <dd class="fact-val">{book.publisher}</dd>
+            </div>
+          )}
+
+          {book.isbn13 && (
+            <div class="fact-row">
+              <dt class="fact-term">ISBN-13</dt>
+              <dd class="fact-val">{book.isbn13}</dd>
+            </div>
+          )}
+
+          {book.isbn10 && (
+            <div class="fact-row">
+              <dt class="fact-term">ISBN-10</dt>
+              <dd class="fact-val">{book.isbn10}</dd>
+            </div>
+          )}
+
+          {book.openlibraryUrl && (
+            <div class="fact-row" data-pagefind-ignore>
+              <dt class="fact-term">OpenLibrary</dt>
+              <dd class="fact-val">
+                <a class="fact-link inline-link" href={book.openlibraryUrl}>
+                  View record &#8599;
+                </a>
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {primaryHighlightSlug && (
+          <div class="book-actions">
+            <a
+              class="book-btn-primary"
+              href={`/library/highlights/${primaryHighlightSlug}`}
+            >
+              Open highlights page &rarr;
+            </a>
+            {hasNotesSection && (
+              <a
+                class="book-btn-secondary book-btn-secondary--desktop"
+                href="#book-notes-title"
+                data-astro-reload
+              >
+                Jump to notes
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+
+    {hasNotesSection ? (
+      <section class="hl-section" aria-labelledby="book-notes-title">
+        <div class="hl-section-head">
+          <h2 id="book-notes-title" class="hl-section-title">
+            {showHighlightPreview ? "Book notes" : "Notes"}
+          </h2>
+          {showHighlightPreview && primaryHighlightMeta && (
+            <p class="hl-section-count">
+              {primaryHighlightMeta.highlightCount}{" "}
+              {primaryHighlightMeta.highlightCount === 1
+                ? "highlight"
+                : "highlights"}
+            </p>
+          )}
         </div>
-      </article>
-    ) : null}
+
+        <div class="hl-list" data-pagefind-body>
+          {showHighlightPreview
+            ? previewQuotes.map((quote) => (
+                <figure class="hl-item">
+                  <span class="hl-mark hl-mark--hanging" aria-hidden="true">&ldquo;</span>
+                  <blockquote
+                    class:list={["hl-quote", quote.isDevanagari && "deva"]}
+                    lang={quote.isDevanagari ? "hi" : undefined}
+                  >
+                    <span class="hl-mark hl-mark--inline" aria-hidden="true">&ldquo;</span>
+                    {quote.text}
+                  </blockquote>
+                  {quote.linkUrl && quote.linkLabel && (
+                    <figcaption>
+                      <a class="hl-loc inline-link" href={quote.linkUrl}>
+                        {quote.linkLabel} &#8599;
+                      </a>
+                    </figcaption>
+                  )}
+                </figure>
+              ))
+            : inlineNotes.map((note) => {
+                const noteDeva = isDevanagari(note);
+                return (
+                  <figure class="hl-item">
+                    <span class="hl-mark hl-mark--hanging" aria-hidden="true">&ldquo;</span>
+                    <blockquote
+                      class:list={["hl-quote", noteDeva && "deva"]}
+                      lang={noteDeva ? "hi" : undefined}
+                    >
+                      <span class="hl-mark hl-mark--inline" aria-hidden="true">&ldquo;</span>
+                      {note}
+                    </blockquote>
+                  </figure>
+                );
+              })}
+        </div>
+
+        <div class="hl-footer">
+          <a class="back-link" href="/library" data-library-back>
+            &larr; Back to Library
+          </a>
+          {primaryHighlightSlug && primaryHighlightMeta && (
+            <a
+              class="book-btn-secondary"
+              href={`/library/highlights/${primaryHighlightSlug}`}
+            >
+              Read all {primaryHighlightMeta.highlightCount} highlights &rarr;
+            </a>
+          )}
+        </div>
+      </section>
+    ) : (
+      <div class="book-bottom-back">
+        <a class="back-link" href="/library" data-library-back>
+          &larr; Back to Library
+        </a>
+      </div>
+    )}
   </div>
 </BaseLayout>

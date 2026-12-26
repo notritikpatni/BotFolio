@@ -1,6 +1,7 @@
 import type { APIContext } from "astro";
 import { getCollection } from "astro:content";
 import { slugOf } from "../utils/slug";
+import { getFinishedBooks } from "../utils/library";
 import { getTagPages } from "../utils/tagPages";
 
 function toUrl(base: string, path: string) {
@@ -38,7 +39,7 @@ export async function GET(context: APIContext) {
     "newsletter",
     ({ data }) => !data.draft,
   );
-  const books = await getCollection("books", ({ data }) => !data.draft);
+  const books = getFinishedBooks();
   const highlights = await getCollection(
     "highlights",
     ({ data }) => !data.draft,
@@ -54,7 +55,7 @@ export async function GET(context: APIContext) {
     ...blog.map((item) => `/blog/${slugOf(item)}`),
     ...tagPages.map(({ tag }) => `/tags/${tag}`),
     ...newsletter.map((item) => `/newsletter/${slugOf(item)}`),
-    ...books.map((item) => `/library/books/${slugOf(item)}`),
+    ...books.map((item) => `/library/books/${item.slug}`),
     ...highlights.map((item) => `/library/highlights/${slugOf(item)}`),
     ...resources.map((item) => `/resources/${slugOf(item)}`),
   ];

@@ -1,52 +1,32 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import BookPlate from "../../components/BookPlate.astro";
 import { getCollection } from "astro:content";
-import { BOOK_CATEGORIES } from "../../data/library";
 import {
-  extractCoverImage,
   findBookHighlights,
+  getCurrentBook,
+  getFinishedBooks,
   getHighlightMeta,
-  normalizeBookDescription,
+  isDevanagari,
 } from "../../utils/library";
-import { dateTimestamp, formatDisplayDate } from "../../utils/date";
+import {
+  dateTimestamp,
+  formatIstDisplayDate,
+  istYear,
+} from "../../utils/date";
 import { slugOf } from "../../utils/slug";
+import "./_library.scss";
 
-const books = (await getCollection("books"))
-  .filter((item) => !item.data.draft)
-  .sort((a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date));
+const currentBook = getCurrentBook();
+const finishedBooks = getFinishedBooks();
 
 const highlights = (await getCollection("highlights"))
   .filter((item) => !item.data.draft)
   .sort((a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date));
 
-const getBookCategoryMeta = (item: (typeof books)[number]) => {
-  const languageRaw = String(item.data.language || "")
-    .toLowerCase()
-    .trim();
-  const language = languageRaw === "hindi" ? "hindi" : "english";
-
-  const hasNonFictionGenre = item.data.genres.some(
-    (genre: string) =>
-      String(genre).toLowerCase().includes("non") &&
-      String(genre).toLowerCase().includes("fiction"),
-  );
-
-  const textPool = `${item.data.description}\n${item.body ?? ""}`.toLowerCase();
-  const hasNonFictionTag =
-    textPool.includes("#genre/non-fiction") ||
-    textPool.includes("#genre/nonfiction");
-
-  const genre =
-    hasNonFictionGenre || hasNonFictionTag ? "non-fiction" : "fiction";
-
-  return { genre, language };
-};
-
-const stripBookPrefix = (value: string) =>
-  value.replace(/^\(book\)\s*/i, "").trim();
-
 const parsedHighlights = highlights.map((item) => ({
   ...item,
+  slug: slugOf(item),
   meta: getHighlightMeta(item),
 }));
 
@@ -58,323 +38,653 @@ const nonBookHighlights = parsedHighlights.filter(
   (item) => item.meta.sourceType !== "readwise-books",
 );
 
-const recentHighlights = nonBookHighlights.slice(0, 24);
-
 const usedBookHighlightSlugs = new Set<string>();
 
-const booksWithNotes = books.map((item) => {
+const enrichedBooks = finishedBooks.map((book) => {
   const linkedHighlight =
-    findBookHighlights(item.data.title, bookHighlights).find(
+    findBookHighlights(book.title, bookHighlights, book.slug).find(
       (candidate) => !usedBookHighlightSlugs.has(slugOf(candidate)),
-    ) || null;
+    ) ?? null;
 
   if (linkedHighlight) {
     usedBookHighlightSlugs.add(slugOf(linkedHighlight));
   }
 
+  const hlMeta = linkedHighlight ? getHighlightMeta(linkedHighlight) : null;
+  const finishYear = istYear(book.finishedAt);
+
   return {
-    ...item,
-    ...getBookCategoryMeta(item),
-    normalizedDescription: normalizeBookDescription(item.data.description),
-    coverImage: extractCoverImage(item.body ?? ""),
-    displayTitle: stripBookPrefix(item.data.title),
-    linkedHighlight,
+    ...book,
+    finishYear,
+    finishDateDisplay: formatIstDisplayDate(book.finishedAt),
+    titleDeva: isDevanagari(book.title),
+    authorDeva: isDevanagari(book.author),
+    languageLabel: book.language === "hindi" ? "Hindi" : "English",
+    linkedHighlightSlug: linkedHighlight ? slugOf(linkedHighlight) : null,
+    linkedHighlightCount: hlMeta?.highlightCount ?? 0,
   };
 });
 
-const categoryCounts: Record<string, number> = {
-  all: booksWithNotes.length,
-  fiction: booksWithNotes.filter((item) => item.genre === "fiction").length,
-  "non-fiction": booksWithNotes.filter((item) => item.genre === "non-fiction")
-    .length,
-  english: booksWithNotes.filter((item) => item.language === "english").length,
-  hindi: booksWithNotes.filter((item) => item.language === "hindi").length,
-  "with-notes": booksWithNotes.filter((item) => Boolean(item.linkedHighlight))
-    .length,
-};
+const totalBooks = enrichedBooks.length;
+const englishCount = enrichedBooks.filter((b) => b.language === "english").length;
+const hindiCount = enrichedBooks.filter((b) => b.language === "hindi").length;
+const withHighlightsCount = enrichedBooks.filter((b) => Boolean(b.linkedHighlightSlug)).length;
+const nonBookHighlightsCount = nonBookHighlights.length;
 
-const bookFilterCategories = [
-  ...BOOK_CATEGORIES,
-  { id: "with-notes", label: "With notes" },
-] as const;
+const englishPctExact = totalBooks > 0 ? (englishCount / totalBooks) * 100 : 0;
+const hindiPctExact = totalBooks > 0 ? (hindiCount / totalBooks) * 100 : 0;
+const englishPctRounded = Math.round(englishPctExact);
+const hindiPctRounded = 100 - englishPctRounded;
 
-const defaultBookFilter =
-  categoryCounts["with-notes"] > 0 ? "with-notes" : "all";
+const yearsList = [...new Set(enrichedBooks.map((b) => b.finishYear))].sort(
+  (a, b) => b - a,
+);
 
-import "./_library.scss";
+const yearGroups = yearsList.map((year) => {
+  const books = enrichedBooks.filter((b) => b.finishYear === year);
+  return { year, books };
+});
+
+const maxYearCount = Math.max(1, ...yearGroups.map((g) => g.books.length));
+const earliestYear = yearsList.at(-1) ?? "";
+const latestYear = yearsList[0] ?? "";
+
+const featuredIsCurrent = Boolean(currentBook);
+const fallbackRecent = enrichedBooks[0] ?? null;
+
+const featuredCover = featuredIsCurrent
+  ? currentBook!.cover
+  : fallbackRecent?.cover ?? null;
+const featuredTitle = featuredIsCurrent
+  ? currentBook!.title
+  : fallbackRecent?.title ?? "";
+const featuredAuthor = featuredIsCurrent
+  ? currentBook!.author
+  : fallbackRecent?.author ?? "";
+const featuredTitleDeva = isDevanagari(featuredTitle);
+const featuredAuthorDeva = isDevanagari(featuredAuthor);
+
+const initialVisibleNotes = 6;
 ---
 
-<BaseLayout title="Library" path="/library">
-  <div class="library">
-    <section class="library__hero page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="library__title page-hero__title">Library</h1>
-        <p class="library__lead page-hero__lead">Books and notes from the reading log.</p>
+<BaseLayout
+  title="Library"
+  description="Books and notes from the reading log."
+  path="/library"
+>
+  {featuredCover && (
+    <link
+      slot="head"
+      rel="preload"
+      href={featuredCover}
+      as="image"
+      type="image/webp"
+      fetchpriority="high"
+    />
+  )}
+
+  <div class="lib-main" data-library-root>
+    <section class="lib-hero" aria-labelledby="lib-heading">
+      <h1 id="lib-heading" class="lib-title">Library</h1>
+      <p class="lib-lead">Books and notes from the reading log.</p>
+      <p class="stats-strip" aria-label="Library counts">
+        <span><strong>{totalBooks}</strong> books</span>
+        <span><strong>{withHighlightsCount}</strong> with highlights</span>
+        <span><strong>{englishCount}</strong> English</span>
+        <span><strong>{hindiCount}</strong> Hindi</span>
+        <span><strong>{nonBookHighlightsCount}</strong> article and tweet highlights</span>
+      </p>
+    </section>
+
+    {(currentBook || fallbackRecent) && (
+      <section class="recent-band" id="currently-reading" aria-labelledby="recent-heading">
+        <BookPlate
+          title={featuredTitle}
+          author={featuredAuthor}
+          cover={featuredCover}
+          headerLeft={featuredIsCurrent ? "Currently reading" : "Most recent"}
+          headerLeftUppercase={true}
+          headerRight={
+            featuredIsCurrent
+              ? currentBook!.progress !== null
+                ? `${currentBook!.progress}%`
+                : currentBook!.startedAt
+                  ? formatIstDisplayDate(currentBook!.startedAt)
+                  : undefined
+              : fallbackRecent?.finishDateDisplay
+          }
+          headerRightDatetime={
+            !featuredIsCurrent && fallbackRecent
+              ? fallbackRecent.finishedDateIso
+              : undefined
+          }
+          showCaption={true}
+          captionHref={
+            featuredIsCurrent
+              ? undefined
+              : fallbackRecent
+                ? `/library/books/${fallbackRecent.slug}`
+                : undefined
+          }
+          eager={true}
+        />
+
+        <div class="recent-facts">
+          <h2
+            id="recent-heading"
+            class:list={["recent-title", featuredTitleDeva && "deva"]}
+            lang={featuredTitleDeva ? "hi" : undefined}
+          >
+            {featuredTitle}
+          </h2>
+          {featuredAuthor && (
+            <p class="recent-author">
+              by{" "}
+              <span
+                class:list={[featuredAuthorDeva && "deva"]}
+                lang={featuredAuthorDeva ? "hi" : undefined}
+              >
+                {featuredAuthor}
+              </span>
+            </p>
+          )}
+
+          {featuredIsCurrent && currentBook ? (
+            <dl class="facts-list" aria-label="Current book details">
+              {currentBook.startedAt && (
+                <div class="fact-row">
+                  <dt class="fact-term">Started</dt>
+                  <dd class="fact-val">
+                    <time datetime={currentBook.startedDateIso ?? undefined}>
+                      {formatIstDisplayDate(currentBook.startedAt)}
+                    </time>
+                  </dd>
+                </div>
+              )}
+              {currentBook.progress !== null && (
+                <div class="fact-row">
+                  <dt class="fact-term">Progress</dt>
+                  <dd class="fact-val">{currentBook.progress}%</dd>
+                </div>
+              )}
+              {currentBook.author && (
+                <div class="fact-row">
+                  <dt class="fact-term">Author</dt>
+                  <dd
+                    class:list={["fact-val", featuredAuthorDeva && "deva"]}
+                    lang={featuredAuthorDeva ? "hi" : undefined}
+                  >
+                    {currentBook.author}
+                  </dd>
+                </div>
+              )}
+              <div class="fact-row">
+                <dt class="fact-term">Language</dt>
+                <dd class="fact-val">
+                  {currentBook.language === "hindi" ? "Hindi" : "English"}
+                </dd>
+              </div>
+              {currentBook.pages !== null && (
+                <div class="fact-row">
+                  <dt class="fact-term">Pages</dt>
+                  <dd class="fact-val">{currentBook.pages}</dd>
+                </div>
+              )}
+              {currentBook.format && (
+                <div class="fact-row">
+                  <dt class="fact-term">Format</dt>
+                  <dd class="fact-val">{currentBook.format}</dd>
+                </div>
+              )}
+            </dl>
+          ) : fallbackRecent ? (
+            <dl class="facts-list" aria-label="Most recent finished book details">
+              <div class="fact-row">
+                <dt class="fact-term">Logged</dt>
+                <dd class="fact-val">
+                  <time datetime={fallbackRecent.finishedDateIso}>
+                    {fallbackRecent.finishDateDisplay}
+                  </time>
+                </dd>
+              </div>
+              {fallbackRecent.author && (
+                <div class="fact-row">
+                  <dt class="fact-term">Author</dt>
+                  <dd class="fact-val">{fallbackRecent.author}</dd>
+                </div>
+              )}
+              <div class="fact-row">
+                <dt class="fact-term">Language</dt>
+                <dd class="fact-val">{fallbackRecent.languageLabel}</dd>
+              </div>
+            </dl>
+          ) : null}
+
+          <div class="recent-actions">
+            {featuredIsCurrent ? (
+              <a class="lib-btn-secondary" href="#finished-books" data-astro-reload>
+                Finished books &darr;
+              </a>
+            ) : fallbackRecent ? (
+              <a class="lib-btn-primary" href={`/library/books/${fallbackRecent.slug}`}>
+                Open book page &rarr;
+              </a>
+            ) : null}
+          </div>
+        </div>
+      </section>
+    )}
+
+    <section class="rstats-band" aria-labelledby="rstats-heading">
+      <div class="rstats-head">
+        <h2 id="rstats-heading" class="rstats-title">Reading stats</h2>
+      </div>
+      <div class="rstats-grid">
+        <div>
+          <h3 class="rstats-sub">Books per year</h3>
+          <div class="rstats-bars" role="list" aria-label="Books per year">
+            {yearGroups.map(({ year, books }) => {
+              const pct = ((books.length / maxYearCount) * 100).toFixed(1);
+              return (
+                <div class="rstats-bar-row" role="listitem">
+                  <span class="rstats-year">{year}</span>
+                  <div class="rstats-track rstats-track--sm">
+                    <div
+                      class="rstats-fill-solid"
+                      style={`width: ${pct}%;${books.length === 1 ? " min-width: 6px;" : ""}`}
+                    ></div>
+                  </div>
+                  <span class="rstats-val rstats-val--end">{books.length}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p class="rstats-note">
+            {totalBooks} finished books, {earliestYear} to {latestYear}.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="rstats-sub">Language split</h3>
+          <div
+            class="rstats-track"
+            role="img"
+            aria-label={`Language split: English ${englishPctRounded}%, Hindi ${hindiPctRounded}%`}
+          >
+            <div class="rstats-fill-solid" style={`width: ${englishPctExact.toFixed(1)}%;`}></div>
+            <div class="rstats-fill-hatch" style={`width: ${hindiPctExact.toFixed(1)}%;`}></div>
+          </div>
+          <div class="rstats-legend">
+            <div class="rstats-legend-row">
+              <span class="rstats-legend-key">
+                <span class="rstats-swatch rstats-swatch--solid" aria-hidden="true"></span>
+                English
+              </span>
+              <span class="rstats-val">{englishPctRounded}%</span>
+            </div>
+            <div class="rstats-legend-row">
+              <span class="rstats-legend-key">
+                <span class="rstats-swatch rstats-swatch--hatch" aria-hidden="true"></span>
+                Hindi
+              </span>
+              <span class="rstats-val">{hindiPctRounded}%</span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <div
-      class="library__views"
-      data-library-root
-      data-default-book-filter={defaultBookFilter}
-    >
-      <section class="library__panel">
-        <h2 class="library__section-title">Books</h2>
-
-        <div
-          class="library__tags library__tags--spaced"
-          role="group"
-          aria-label="Book categories"
-        >
-          {
-            bookFilterCategories.map((category) => (
-              <button
-                type="button"
-                class="library__tag library__tag-button"
-                data-book-filter={category.id}
-                aria-pressed={
-                  category.id === defaultBookFilter ? "true" : "false"
-                }
-              >
-                {category.label}
-                <span class="library__tag-count">
-                  ({categoryCounts[category.id]})
-                </span>
-              </button>
-            ))
-          }
+    <section class="filter-section" id="finished-books" aria-label="Filter books">
+      <div class="filter-groups">
+        <div class="filter-group" role="group" aria-label="Filter by language">
+          <span class="filter-group-label">Language</span>
+          <a
+            class="filter-pill is-active"
+            href="/library"
+            data-lang-filter="all"
+            aria-current="true"
+          >
+            All <span class="pill-count">{totalBooks}</span>
+          </a>
+          <a
+            class="filter-pill"
+            href="/library?lang=en"
+            data-lang-filter="en"
+          >
+            English <span class="pill-count">{englishCount}</span>
+          </a>
+          <a
+            class="filter-pill"
+            href="/library?lang=hi"
+            data-lang-filter="hi"
+          >
+            Hindi <span class="pill-count">{hindiCount}</span>
+          </a>
         </div>
 
-        {
-          books.length === 0 ? (
-            <article class="library__card">
-              <p>No books yet.</p>
-            </article>
-          ) : (
-            <div
-              class="library__books-grid"
-              role="region"
-              aria-label="Bookshelf, horizontally scrollable"
-              tabindex="0"
-            >
-              {booksWithNotes.map((item) => (
-                <article
-                  class="library__item card-link"
-                  data-book-item
-                  data-book-genre={item.genre}
-                  data-book-language={item.language}
-                  data-book-has-notes={item.linkedHighlight ? "true" : "false"}
+        <div class="filter-group" role="group" aria-label="Filter by highlights">
+          <span class="filter-group-label">Highlights</span>
+          <a
+            class="filter-pill"
+            href="/library?highlights=1"
+            data-highlights-filter
+          >
+            With highlights <span class="pill-count">{withHighlightsCount}</span>
+          </a>
+        </div>
+      </div>
+      <p class="visually-hidden" role="status" aria-live="polite" data-library-status></p>
+    </section>
+
+    <div class="empty-box" data-library-empty hidden>
+      <div>
+        <h2 class="empty-box__title">No books match these filters.</h2>
+        <p class="empty-box__desc">
+          Clear a filter or return to all {totalBooks} books in the reading log.
+        </p>
+      </div>
+      <a class="lib-btn-secondary" href="/library" data-library-reset>
+        Show all {totalBooks} books
+      </a>
+    </div>
+
+    <div class="books-years">
+      {yearGroups.map(({ year, books }) => (
+        <section
+          class="book-year-group"
+          data-book-year={year}
+          aria-labelledby={`year-${year}`}
+        >
+          <div class="year-header">
+            <h2 id={`year-${year}`} class="year-title">{year}</h2>
+            <p class="year-count" data-year-count>
+              {books.length} {books.length === 1 ? "book" : "books"}
+            </p>
+          </div>
+          <div class="book-year-list">
+            {books.map((book) => (
+              <article
+                class="book-row"
+                data-book-row
+                data-book-lang={book.language}
+                data-book-has-highlights={book.linkedHighlightSlug ? "true" : "false"}
+              >
+                <a
+                  class="book-thumb-link"
+                  href={`/library/books/${book.slug}`}
+                  tabindex="-1"
+                  aria-hidden="true"
                 >
-                  <div class="library__book-cover-wrap">
+                  {book.thumb ? (
                     <img
-                      class:list={["library__book-cover", !item.coverImage && "library__book-cover--placeholder"]}
-                      src={item.coverImage || "/book-cover-placeholder.svg"}
-                      alt={`${item.displayTitle} cover${item.coverImage ? "" : " unavailable"}`}
-                      width="180"
-                      height="260"
+                      class="book-thumb"
+                      src={book.thumb}
+                      alt=""
+                      width="32"
+                      height="48"
                       loading="lazy"
                       decoding="async"
-                      data-book-cover
-                      data-cover-fallback="/book-cover-placeholder.svg"
+                      data-book-cover-slug={book.slug}
                     />
-                  </div>
-
-                  <div class="library__overlay">
-                    <h3 class="library__item-title">
-                      <a
-                        class="card-link__target"
-                        href={`/library/books/${slugOf(item)}`}
-                      >
-                        {item.displayTitle}
-                      </a>
-                    </h3>
-                    <div class="library__item-meta-block">
-                      <p class="library__item-meta-primary">
-                        {item.data.author || "Unknown author"}
-                        {item.data.language ? `\u2003${item.data.language}` : ""}
-                      </p>
-                      <p class="library__item-meta-secondary">
-                        {formatDisplayDate(item.data.date)}
-                        {item.data.published_year
-                          ? `\u2003Published ${item.data.published_year}`
-                          : ""}
-                      </p>
-                    </div>
-                    {item.normalizedDescription ? (
-                      <p class="library__description">
-                        {item.normalizedDescription}
-                      </p>
-                    ) : null}
-
-                    {item.linkedHighlight ? (
-                      <p class="library__book-note">
-                        <a
-                          href={`/library/highlights/${slugOf(item.linkedHighlight)}`}
-                        >
-                          Book notes
-                        </a>
-                      </p>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )
-        }
-      </section>
-
-      <section class="library__panel">
-        <h2 class="library__section-title">Notes</h2>
-        <div class="library__notes-list">
-          {
-            nonBookHighlights.length === 0 ? (
-              <article class="library__card">
-                <p>No highlights yet.</p>
-              </article>
-            ) : (
-              recentHighlights.map((item) => (
-                <article class="library__note-item card-link">
-                  <h3 class="library__note-title">
-                    <a
-                      class="card-link__target"
-                      href={`/library/highlights/${slugOf(item)}`}
+                  ) : (
+                    <span
+                      class="book-thumb book-thumb--placeholder"
+                      data-book-cover-slug={book.slug}
                     >
-                      {item.data.title}
+                      <span class="book-thumb__line"></span>
+                    </span>
+                  )}
+                </a>
+
+                <div class="book-row-main">
+                  <h3 class:list={["book-row-title", book.titleDeva && "deva"]}>
+                    <a
+                      href={`/library/books/${book.slug}`}
+                      lang={book.titleDeva ? "hi" : undefined}
+                    >
+                      {book.title}
                     </a>
                   </h3>
-                  <p class="library__meta library__meta--spaced">
-                    {formatDisplayDate(item.data.date)}
-                    {"\u2003"}
-                    {item.meta.sourceLabel} ({item.meta.highlightCount})
-                  </p>
-                  <p class="library__note-meta">
-                    {item.meta.author}
-                    {item.meta.language === "hindi" ? "\u2003Hindi" : "\u2003English"}
-                  </p>
-                  {item.meta.preview ? (
-                    <p class="library__note-preview">{item.meta.preview}</p>
-                  ) : null}
-                  {item.meta.sourceUrl ? (
-                    <p class="library__note-linkline">
-                      <a
-                        href={item.meta.sourceUrl}
+                  <p class="book-row-meta">
+                    {book.author && (
+                      <span
+                        class:list={[book.authorDeva && "deva"]}
+                        lang={book.authorDeva ? "hi" : undefined}
                       >
-                        Open source
-                      </a>
-                    </p>
-                  ) : null}
-                </article>
-              ))
-            )
-          }
-        </div>
-      </section>
+                        {book.author}
+                      </span>
+                    )}
+                    <span>{book.languageLabel}</span>
+                    {book.publishedYear && <span>{book.publishedYear}</span>}
+                  </p>
+                </div>
+
+                <div class="book-row-right">
+                  {book.linkedHighlightSlug && (
+                    <a
+                      class="book-notes-link"
+                      href={`/library/highlights/${book.linkedHighlightSlug}`}
+                    >
+                      Highlights ({book.linkedHighlightCount})
+                    </a>
+                  )}
+                  <time class="book-date" datetime={book.finishedDateIso}>
+                    {book.finishDateDisplay}
+                  </time>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
-  </div>
 
-  <script>
-    // @ts-nocheck
-    const initBookCovers = () => {
-      document.querySelectorAll("[data-book-cover]").forEach((image) => {
-        if (!(image instanceof HTMLImageElement) || image.dataset.coverBound === "true") {
-          return;
-        }
+    <section class="notes-section" aria-labelledby="notes-heading">
+      <div class="section-head">
+        <h2 id="notes-heading" class="section-title">Reading notes</h2>
+        <p class="year-count">
+          {nonBookHighlightsCount} article and tweet highlights
+        </p>
+      </div>
+      <div class="notes-list">
+        {nonBookHighlights.map((item) => {
+          const titleDeva = isDevanagari(item.data.title);
+          const previewDeva = isDevanagari(item.meta.preview);
+          return (
+            <article class="note-hl-row" data-note-row>
+              <h3 class:list={["note-hl-title", titleDeva && "deva"]}>
+                <a
+                  href={`/library/highlights/${item.slug}`}
+                  lang={titleDeva ? "hi" : undefined}
+                >
+                  {item.data.title}
+                </a>
+              </h3>
+              {item.meta.preview && (
+                <p
+                  class:list={["note-hl-preview", previewDeva && "deva"]}
+                  lang={previewDeva ? "hi" : undefined}
+                >
+                  {item.meta.preview}
+                </p>
+              )}
+              <p class="note-hl-meta">
+                <span>
+                  {item.meta.sourceLabel} ({item.meta.highlightCount})
+                </span>
+                <span>{item.meta.author}</span>
+                <span>{item.meta.language === "hindi" ? "Hindi" : "English"}</span>
+              </p>
+            </article>
+          );
+        })}
+      </div>
+      {nonBookHighlightsCount > initialVisibleNotes && (
+        <div class="notes-more" data-notes-toggle-wrap hidden>
+          <a
+            class="lib-btn-secondary"
+            href="/library?notes=all"
+            data-notes-toggle
+          >
+            Show all {nonBookHighlightsCount} highlights
+          </a>
+        </div>
+      )}
+    </section>
 
-        image.dataset.coverBound = "true";
-        image.addEventListener("error", () => {
-          const fallback = image.dataset.coverFallback;
+    {/* Synchronous post-list URL filter & notes sync (runs after rows exist, before first paint). */}
+    <script is:inline data-astro-rerun>
+      (() => {
+        const root = document.querySelector("[data-library-root]");
+        if (!root) return;
 
-          if (!fallback || image.src.endsWith(fallback)) {
-            return;
+        window.__rpLibraryAbort?.abort();
+        const controller = new AbortController();
+        window.__rpLibraryAbort = controller;
+        document.addEventListener("astro:before-swap", () => controller.abort(), {
+          once: true,
+          signal: controller.signal,
+        });
+
+        const VALID_LANGS = new Set(["all", "en", "hi"]);
+        const INITIAL_NOTES = 6;
+        const rows = [...root.querySelectorAll("[data-book-row]")];
+        const yearGroups = [...root.querySelectorAll("[data-book-year]")];
+        const emptyBox = root.querySelector("[data-library-empty]");
+        const statusEl = root.querySelector("[data-library-status]");
+        const langPills = [...root.querySelectorAll("[data-lang-filter]")];
+        const hlPill = root.querySelector("[data-highlights-filter]");
+        const noteRows = [...root.querySelectorAll("[data-note-row]")];
+        const notesToggleWrap = root.querySelector("[data-notes-toggle-wrap]");
+        const notesToggleBtn = root.querySelector("[data-notes-toggle]");
+
+        const readState = () => {
+          const params = new URL(window.location.href).searchParams;
+          const rawLang = params.get("lang") || "all";
+          return {
+            lang: VALID_LANGS.has(rawLang) ? rawLang : "all",
+            highlights: params.get("highlights") === "1",
+            notesAll: params.get("notes") === "all",
+          };
+        };
+
+        const buildUrl = (state) => {
+          const url = new URL("/library", window.location.origin);
+          if (state.lang !== "all") url.searchParams.set("lang", state.lang);
+          if (state.highlights) url.searchParams.set("highlights", "1");
+          if (state.notesAll) url.searchParams.set("notes", "all");
+          return url.pathname + url.search;
+        };
+
+        const apply = (state, announce) => {
+          let visibleCount = 0;
+          for (const row of rows) {
+            const matchesLang =
+              state.lang === "all" ||
+              (state.lang === "en" && row.dataset.bookLang === "english") ||
+              (state.lang === "hi" && row.dataset.bookLang === "hindi");
+            const matchesHl = !state.highlights || row.dataset.bookHasHighlights === "true";
+            const show = matchesLang && matchesHl;
+            row.hidden = !show;
+            if (show) visibleCount += 1;
           }
 
-          image.dataset.coverState = "fallback";
-          image.alt = `${image.alt.replace(/ unavailable$/, "")} unavailable`;
-          image.srcset = "";
-          image.src = fallback;
-        });
-      });
-    };
+          for (const group of yearGroups) {
+            const count = group.querySelectorAll("[data-book-row]:not([hidden])").length;
+            group.hidden = count === 0;
+            const countEl = group.querySelector("[data-year-count]");
+            if (countEl) countEl.textContent = `${count} ${count === 1 ? "book" : "books"}`;
+          }
 
-    const initBookFilters = () => {
-      const roots = document.querySelectorAll("[data-library-root]");
+          if (emptyBox) emptyBox.hidden = visibleCount > 0;
 
-      roots.forEach((root) => {
-        if (root.dataset.bookFiltersBound === "true") {
-          return;
+          for (const pill of langPills) {
+            const active = pill.dataset.langFilter === state.lang;
+            pill.classList.toggle("is-active", active);
+            if (active) pill.setAttribute("aria-current", "true");
+            else pill.removeAttribute("aria-current");
+            pill.href = buildUrl({ ...state, lang: pill.dataset.langFilter || "all" });
+          }
+
+          if (hlPill) {
+            hlPill.classList.toggle("is-active", state.highlights);
+            if (state.highlights) hlPill.setAttribute("aria-current", "true");
+            else hlPill.removeAttribute("aria-current");
+            hlPill.href = buildUrl({ ...state, highlights: !state.highlights });
+          }
+
+          if (noteRows.length > INITIAL_NOTES) {
+            noteRows.forEach((row, idx) => {
+              row.hidden = !state.notesAll && idx >= INITIAL_NOTES;
+            });
+            if (notesToggleWrap) notesToggleWrap.hidden = state.notesAll;
+            if (notesToggleBtn) {
+              notesToggleBtn.href = buildUrl({ ...state, notesAll: true });
+            }
+          }
+
+          if (announce && statusEl) {
+            statusEl.textContent = `Showing ${visibleCount} ${visibleCount === 1 ? "book" : "books"}.`;
+          }
+        };
+
+        const navigateState = (nextState) => {
+          window.history.pushState({ ...window.history.state }, "", buildUrl(nextState));
+          apply(nextState, true);
+        };
+
+        for (const pill of langPills) {
+          pill.addEventListener(
+            "click",
+            (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              const cur = readState();
+              navigateState({ ...cur, lang: pill.dataset.langFilter || "all" });
+            },
+            { signal: controller.signal },
+          );
         }
-        root.dataset.bookFiltersBound = "true";
 
-        const filterButtons = Array.from(
-          root.querySelectorAll("[data-book-filter]"),
+        hlPill?.addEventListener(
+          "click",
+          (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const cur = readState();
+            navigateState({ ...cur, highlights: !cur.highlights });
+          },
+          { signal: controller.signal },
         );
-        const bookItems = Array.from(root.querySelectorAll("[data-book-item]"));
 
-        if (!filterButtons.length || !bookItems.length) {
-          return;
-        }
+        root.querySelector("[data-library-reset]")?.addEventListener(
+          "click",
+          (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const cur = readState();
+            navigateState({ ...cur, lang: "all", highlights: false });
+          },
+          { signal: controller.signal },
+        );
 
-        const matchesCategory = (item, category) => {
-          if (category === "all") {
-            return true;
-          }
+        notesToggleBtn?.addEventListener(
+          "click",
+          (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const cur = readState();
+            navigateState({ ...cur, notesAll: true });
+          },
+          { signal: controller.signal },
+        );
 
-          if (category === "fiction" || category === "non-fiction") {
-            return item.dataset.bookGenre === category;
-          }
-
-          if (category === "english" || category === "hindi") {
-            return item.dataset.bookLanguage === category;
-          }
-
-          if (category === "with-notes") {
-            return item.dataset.bookHasNotes === "true";
-          }
-
-          return true;
-        };
-
-        const applyFilter = (category) => {
-          filterButtons.forEach((button) => {
-            button.setAttribute(
-              "aria-pressed",
-              String(button.dataset.bookFilter === category),
-            );
-          });
-
-          bookItems.forEach((item) => {
-            const visible = matchesCategory(item, category);
-            item.toggleAttribute("hidden", !visible);
-          });
-        };
-
-        root.addEventListener("click", (event) => {
-          const target = event.target;
-          if (!(target instanceof Element)) {
-            return;
-          }
-
-          const filterButton = target.closest("[data-book-filter]");
-          if (!filterButton || !root.contains(filterButton)) {
-            return;
-          }
-
-          applyFilter(filterButton.dataset.bookFilter || "all");
+        window.addEventListener("popstate", () => apply(readState(), true), {
+          signal: controller.signal,
         });
 
-        applyFilter(root.dataset.defaultBookFilter || "all");
-      });
-    };
-
-    initBookCovers();
-    initBookFilters();
-    document.addEventListener("DOMContentLoaded", () => {
-      initBookCovers();
-      initBookFilters();
-    });
-    document.addEventListener("astro:page-load", () => {
-      initBookCovers();
-      initBookFilters();
-    });
-  </script>
+        apply(readState(), false);
+      })();
+    </script>
+  </div>
 </BaseLayout>

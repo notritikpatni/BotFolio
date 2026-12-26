@@ -1,0 +1,217 @@
+---
+import "./BookPlate.scss";
+
+interface Props {
+  title: string;
+  author?: string;
+  cover?: string | null;
+  slug?: string;
+  headerLeft?: string;
+  headerLeftUppercase?: boolean;
+  headerRight?: string;
+  headerRightDatetime?: string;
+  showCaption?: boolean;
+  captionHref?: string;
+  eager?: boolean;
+  compact?: boolean;
+}
+
+const {
+  title,
+  author = "",
+  cover = null,
+  slug,
+  headerLeft,
+  headerLeftUppercase = false,
+  headerRight,
+  headerRightDatetime,
+  showCaption = false,
+  captionHref,
+  eager = false,
+  compact = false,
+} = Astro.props;
+
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const isTitleDeva = DEVANAGARI_RE.test(title);
+const isAuthorDeva = DEVANAGARI_RE.test(author);
+
+/* Split title into up to 3 tidy lines for the engraved blank-cover fallback. */
+const wrapCoverLines = (text: string, maxChars = 14) => {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if ((current + " " + word).length <= maxChars) {
+      current += " " + word;
+    } else {
+      lines.push(current);
+      current = word;
+      if (lines.length === 2) break;
+    }
+  }
+  if (current && lines.length < 3) lines.push(current);
+  return lines;
+};
+
+const fallbackLines = cover ? [] : wrapCoverLines(title);
+---
+
+<article class:list={["book-plate", compact && "book-plate--compact"]}>
+  <span class="book-plate__brk book-plate__brk--tl" aria-hidden="true"></span>
+  <span class="book-plate__brk book-plate__brk--tr" aria-hidden="true"></span>
+  <span class="book-plate__brk book-plate__brk--bl" aria-hidden="true"></span>
+  <span class="book-plate__brk book-plate__brk--br" aria-hidden="true"></span>
+
+  {(headerLeft || headerRight) && (
+    <div class="book-plate__head">
+      {headerLeft && (
+        <p class:list={["book-plate__head-left", headerLeftUppercase && "book-plate__head-left--upper"]}>
+          {headerLeft}
+        </p>
+      )}
+      {headerRight && (
+        headerRightDatetime ? (
+          <time class="book-plate__head-right" datetime={headerRightDatetime}>
+            {headerRight}
+          </time>
+        ) : (
+          <p class="book-plate__head-right">{headerRight}</p>
+        )
+      )}
+    </div>
+  )}
+
+  <div class="book-plate__art">
+    <svg
+      class="book-plate__svg"
+      viewBox="0 0 610 384"
+      width="610"
+      height="384"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g fill="none" stroke-linecap="round">
+        <line x1="24" y1="23" x2="586" y2="23" stroke="var(--color-accent-strong)" stroke-width="0.9" stroke-opacity="0.65" stroke-dasharray="3 4" />
+        <line x1="24" y1="354" x2="586" y2="354" stroke="var(--color-accent-strong)" stroke-width="0.9" stroke-opacity="0.65" stroke-dasharray="3 4" />
+        <line x1="24" y1="188.5" x2="173" y2="188.5" stroke="var(--color-accent-strong)" stroke-width="0.85" stroke-opacity="0.54" />
+        <line x1="429" y1="188.5" x2="586" y2="188.5" stroke="var(--color-accent-strong)" stroke-width="0.85" stroke-opacity="0.54" />
+        <line x1="187" y1="10" x2="187" y2="41" stroke="var(--color-accent-strong)" stroke-width="0.85" stroke-opacity="0.58" stroke-dasharray="3 4" />
+        <line x1="187" y1="341" x2="187" y2="374" stroke="var(--color-accent-strong)" stroke-width="0.85" stroke-opacity="0.58" stroke-dasharray="3 4" />
+        <line x1="415" y1="10" x2="415" y2="36" stroke="var(--color-accent-strong)" stroke-width="0.85" stroke-opacity="0.58" stroke-dasharray="3 4" />
+        <line x1="415" y1="336" x2="415" y2="374" stroke="var(--color-accent-strong)" stroke-width="0.85" stroke-opacity="0.58" stroke-dasharray="3 4" />
+        <line x1="24" y1="17.5" x2="24" y2="28.5" stroke="var(--color-border-strong)" stroke-width="1" />
+        <line x1="24" y1="348.5" x2="24" y2="359.5" stroke="var(--color-border-strong)" stroke-width="1" />
+        <line x1="586" y1="17.5" x2="586" y2="28.5" stroke="var(--color-border-strong)" stroke-width="1" />
+        <line x1="586" y1="348.5" x2="586" y2="359.5" stroke="var(--color-border-strong)" stroke-width="1" />
+      </g>
+      <path d="M 187 41 L 381 23 L 415 36 L 221 54 Q 206 45.2 187 41 Z" fill="var(--color-paper-soft)" stroke="none" />
+      <g fill="none" stroke-linecap="round">
+        <line x1="220.2" y1="52.3" x2="407.7" y2="34.9" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+        <line x1="216.4" y1="50.8" x2="403.9" y2="33.4" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+        <line x1="212.7" y1="49.4" x2="400.2" y2="32" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+        <line x1="208.9" y1="47.9" x2="396.4" y2="30.5" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+        <line x1="205.1" y1="46.5" x2="392.6" y2="29.1" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+        <line x1="201.3" y1="45.1" x2="388.8" y2="27.7" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+        <line x1="197.6" y1="43.6" x2="385.1" y2="26.2" stroke="var(--color-border-strong)" stroke-width="0.45" stroke-opacity="0.42" />
+        <line x1="193.8" y1="42.2" x2="381.3" y2="24.8" stroke="var(--color-border-strong)" stroke-width="0.6" stroke-opacity="0.68" />
+      </g>
+      <path d="M 187 41 L 381 23 L 415 36" fill="none" stroke="var(--color-paper-body)" stroke-width="1.25" stroke-linejoin="round" />
+      <line x1="189.4" y1="41.9" x2="382.8" y2="23.7" stroke="var(--color-paper-muted)" stroke-width="0.65" stroke-opacity="0.72" />
+      <path d="M 187 41 Q 206 45.2 221 54 L 221 354 Q 202.6 349.6 187 341 Z" fill="var(--color-paper)" stroke="var(--color-paper-body)" stroke-width="1.25" stroke-linejoin="round" />
+      <g fill="none" stroke-linecap="round">
+        <line x1="193.1" y1="45.6" x2="193.1" y2="341" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.34" />
+        <line x1="198.6" y1="47.4" x2="198.6" y2="343.4" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.32" />
+        <line x1="204.7" y1="49.6" x2="204.7" y2="345.8" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.22" />
+        <line x1="211.5" y1="52.4" x2="211.5" y2="348.2" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.2" />
+        <line x1="216.2" y1="54.6" x2="216.2" y2="349.7" stroke="var(--color-border-strong)" stroke-width="0.55" stroke-opacity="0.2" />
+        <path d="M 187 89 Q 205.4 97.1 221 102" stroke="var(--color-paper-body)" stroke-width="0.95" />
+        <path d="M 187 92.2 Q 205.4 100.3 221 105.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+        <path d="M 187 143 Q 205.4 151.1 221 156" stroke="var(--color-paper-body)" stroke-width="0.95" />
+        <path d="M 187 146.2 Q 205.4 154.3 221 159.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+        <path d="M 187 239 Q 205.4 247.1 221 252" stroke="var(--color-paper-body)" stroke-width="0.95" />
+        <path d="M 187 242.2 Q 205.4 250.3 221 255.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+        <path d="M 187 293 Q 205.4 301.1 221 306" stroke="var(--color-paper-body)" stroke-width="0.95" />
+        <path d="M 187 296.2 Q 205.4 304.3 221 309.2" stroke="var(--color-border-strong)" stroke-width="0.65" stroke-opacity="0.8" />
+        <polygon points="204,190.7 208.6,197.5 204,204.3 199.4,197.5" fill="none" stroke="var(--color-paper-muted)" stroke-width="0.85" />
+      </g>
+      <polygon points="221,54 415,36 415,336 221,354" fill="var(--color-paper-soft)" stroke="var(--color-paper-body)" stroke-width="1.25" stroke-linejoin="round" />
+      <g fill="var(--color-paper)" stroke="var(--color-border-strong)" stroke-width="1.15">
+        <circle cx="187" cy="23" r="2.5" />
+        <circle cx="415" cy="23" r="2.5" />
+        <circle cx="187" cy="354" r="2.5" />
+        <circle cx="415" cy="354" r="2.5" />
+        <circle cx="24" cy="188.5" r="2.4" />
+        <circle cx="586" cy="188.5" r="2.4" />
+      </g>
+    </svg>
+
+    <div
+      class="book-plate__cover-wrap"
+      data-book-cover-slug={slug}
+      data-book-cover-tilted={slug ? "true" : undefined}
+    >
+      {cover ? (
+        <img
+          class="book-plate__cover-img"
+          src={cover}
+          alt={`${title} cover`}
+          width="194"
+          height="300"
+          loading={eager ? "eager" : "lazy"}
+          fetchpriority={eager ? "high" : undefined}
+          decoding="async"
+        />
+      ) : (
+        <div
+          class="book-plate__cover-fallback"
+          role="img"
+          aria-label={`${title} drawn book cover`}
+        >
+          <span class="book-plate__fallback-rule" aria-hidden="true"></span>
+          <span
+            class:list={["book-plate__fallback-title", isTitleDeva && "deva"]}
+            lang={isTitleDeva ? "hi" : undefined}
+          >
+            {fallbackLines.map((line) => (
+              <span>{line}</span>
+            ))}
+          </span>
+          <span class="book-plate__fallback-rule book-plate__fallback-rule--sm" aria-hidden="true"></span>
+          {author && (
+            <span
+              class:list={["book-plate__fallback-author", isAuthorDeva && "deva"]}
+              lang={isAuthorDeva ? "hi" : undefined}
+            >
+              {author}
+            </span>
+          )}
+        </div>
+      )}
+      <span class="book-plate__cover-hinge" aria-hidden="true"></span>
+    </div>
+  </div>
+
+  {showCaption ? (
+    <div class="book-plate__caption">
+      <p
+        class:list={["book-plate__caption-title", isTitleDeva && "deva"]}
+        lang={isTitleDeva ? "hi" : undefined}
+      >
+        {captionHref ? <a href={captionHref}>{title}</a> : title}
+      </p>
+      {author && (
+        <p
+          class:list={["book-plate__caption-author", isAuthorDeva && "deva"]}
+          lang={isAuthorDeva ? "hi" : undefined}
+        >
+          {author}
+        </p>
+      )}
+    </div>
+  ) : (
+    <div class="book-plate__spacer" aria-hidden="true"></div>
+  )}
+</article>
