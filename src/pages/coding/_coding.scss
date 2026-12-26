@@ -1,126 +1,335 @@
-.coding {
+/* ==========================================================================
+   Coding (/coding): Approved Flow 4 Doop frames.
+   Editorial two-column index (Writing on the left; Projects and Elsewhere
+   stacked on the right) with em-based container queries so enlarged text
+   at 125%-200% stacks cleanly without clipping, overlap, or mid-word breaks.
+   ========================================================================== */
+
+.coding-page {
+  container-type: inline-size;
+
+  .ext-arrow,
+  .row-arrow {
+    flex: none;
+    transition: transform var(--dur-hover) var(--ease-out);
+  }
+}
+
+.coding-hero {
+  padding-block: 2.75rem 1.75rem;
+
+  /* (0,2,0) beats field-notes.scss :root p / :root h1 defaults. */
+  .coding-hero__eyebrow {
+    margin: 0 0 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-text-subtle);
+  }
+
+  .coding-hero__title {
+    margin: 0 0 0.875rem;
+    font-family: var(--font-serif);
+    font-size: 3rem;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.016em;
+    color: var(--color-text);
+    overflow-wrap: break-word;
+  }
+
+  .coding-hero__lead {
+    margin: 0;
+    max-inline-size: 62ch;
+    font-size: 1.125rem;
+    line-height: 1.55;
+    color: var(--color-text-muted);
+    overflow-wrap: break-word;
+  }
+}
+
+.coding-rule {
+  block-size: 1px;
+  background: var(--color-border);
+  margin-block-end: 2rem;
+}
+
+.coding-wrap {
+  padding-block: 1rem 4rem;
+  max-inline-size: 100%;
+}
+
+.coding-cols {
   display: grid;
-  gap: var(--size-5);
-  max-width: var(--layout-max-width);
-  margin: 0 auto;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 3.5rem;
+  align-items: start;
+  max-inline-size: 100%;
+
+  > section {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}
+
+.coding-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+
+  > section {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}
+
+.col-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding-block-end: 0.75rem;
+  border-bottom: 1px solid var(--color-accent-strong);
+  margin-block-end: 0.25rem;
+}
+
+/* (0,2,0) beats field-notes.scss :root h2 EB Garamond default. */
+.col-head .col-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+  overflow-wrap: break-word;
+}
+
+.col-count {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-subtle);
+  overflow-wrap: break-word;
+}
+
+.entry-list {
+  margin: 0;
   padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 
-  &__hero {
-    /* Shared geometry comes from .page-hero. */
+.entry-item {
+  border-bottom: 1px solid var(--color-border);
+  min-inline-size: 0;
+}
+
+.entry-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-block-size: 3.5rem;
+  padding: 0.875rem 0.25rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--dur-hover) var(--ease-hover);
+
+  &:active {
+    background: var(--color-press-bg);
+  }
+}
+
+.entry-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.entry-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--color-text);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  text-decoration-skip-ink: auto;
+  overflow-wrap: break-word;
+  transition: text-decoration-color var(--dur-hover) var(--ease-hover);
+}
+
+.entry-date {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-subtle);
+  overflow-wrap: break-word;
+}
+
+.entry-meta {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-subtle);
+  overflow-wrap: break-word;
+}
+
+.entry-desc {
+  max-inline-size: 60ch;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  overflow-wrap: break-word;
+}
+
+.col-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.125rem;
+  padding-block-start: 0.75rem;
+  max-inline-size: 100%;
+}
+
+.col-more {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: var(--spacing-target);
+  padding: 0.25rem;
+  max-inline-size: 100%;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--color-text);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent-strong);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  overflow-wrap: break-word;
+  transition:
+    color var(--dur-hover) var(--ease-hover),
+    background-color var(--dur-press) var(--ease-out);
+
+  &:active {
+    background: var(--color-press-bg);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .entry-link:hover {
+    background: var(--color-press-bg);
+
+    .entry-name {
+      text-decoration-color: var(--color-accent);
+    }
+
+    .ext-arrow {
+      transform: translate(2px, -2px);
+    }
+
+    .row-arrow {
+      transform: translateX(3px);
+    }
   }
 
-  &__flow {
-    display: grid;
+  .col-more:hover {
+    color: var(--color-text-muted);
+
+    .row-arrow {
+      transform: translateX(3px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-link,
+  .entry-name,
+  .col-more,
+  .coding-page .ext-arrow,
+  .coding-page .row-arrow {
+    transition: none;
+  }
+
+  .entry-link:hover .ext-arrow,
+  .entry-link:hover .row-arrow,
+  .col-more:hover .row-arrow {
+    transform: none;
+  }
+}
+
+/* Tablet tier (<= 60em container, e.g. 768px viewport = 44em inner) */
+@container (max-width: 60em) {
+  .coding-hero {
+    .coding-hero__title {
+      font-size: 2.625rem;
+    }
+  }
+
+  .coding-cols {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 2.25rem;
+  }
+}
+
+/* Mobile tier (<= 40em container: 390px viewport and 768px at 125%+ text) */
+@container (max-width: 40em) {
+  .coding-hero {
+    padding-block: 1.75rem 1.25rem;
+
+    .coding-hero__title {
+      font-size: 2.25rem;
+    }
+
+    .coding-hero__lead {
+      font-size: 1rem;
+    }
+  }
+
+  .coding-rule {
+    margin-block-end: 1.5rem;
+  }
+
+  .coding-wrap {
+    padding-block: 0.75rem 2.75rem;
+  }
+
+  .coding-cols {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--size-4);
-    align-items: start;
+    gap: 2.25rem;
   }
 
-  &__title {
+  .coding-side-stack {
+    gap: 2.25rem;
   }
 
-  &__lead {
-    color: var(--text-muted);
-    max-width: 500px;
+  .entry-name {
+    font-size: 1.25rem;
   }
+}
 
-  &__grid {
-    display: grid;
-    gap: var(--size-5);
-
-    &--two {
-      grid-template-columns: 1fr 1fr;
-    }
-  }
-
-  @media (max-width: 48rem) {
-    &__grid--two {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  &__card {
-    border: none;
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    padding: 1.5rem 0;
-
-    block-size: 100%;
-
-    &-title {
-      margin-top: 0;
-      font-family: var(--font-display);
-    }
-
-    &--offset {
-      margin-block-start: var(--size-4);
-    }
-  }
-
-  &__list {
-    display: grid;
-    gap: var(--size-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    &--offset {
-      margin-block-start: var(--size-5);
-    }
-  }
-
-  /* Same ruled-row chrome as .newsletter__item: top hairline, 1rem top inset. */
-  &__item {
-    border: none;
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    padding: 1rem 0;
-    background: transparent;
-
-    block-size: 100%;
-
-    &-title {
-      margin: 0;
-      margin-block-end: var(--size-2);
-      font-family: var(--font-display);
-      font-size: var(--font-size-4);
-    }
-  }
-
-  &__meta {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--font-size-1);
-
-    &--spaced {
-      margin-block-end: var(--size-2);
-    }
-  }
-
-  &__description {
-    margin: 0;
-  }
-
-  /* Matches the home page's "All notes →"; the global reset otherwise
-     leaves this link looking like plain text. */
-  &__more {
-    position: relative;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-    text-decoration: none;
-    transition: color var(--dur-fast) var(--ease-soft);
-
-    /* Tap box extends to 44px tall; the text stays as set. */
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -0.8125rem 0;
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        color: var(--text);
-      }
+/* Compact tier (<= 19.5em container: 320px at 100% and 390px at 125%+ text) */
+@container (max-width: 19.5em) {
+  .coding-hero {
+    .coding-hero__title {
+      font-size: 2rem;
     }
   }
 }

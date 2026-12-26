@@ -1,14 +1,17 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import ExposureLine from "../../components/ExposureLine.astro";
-import { Image } from "astro:assets";
+import { Image, getImage } from "astro:assets";
 import PhotographyLightbox from "./_PhotographyLightbox.astro";
 import "./_photography.scss";
 
-import { photographyGalleryData, type GalleryImage } from "../../data/photography";
+import { photographyGalleryData } from "../../data/photography";
 import { photographyCategories } from "../../data/photography/manifest";
-import type { GalleryDialogImage } from "../../utils/photography/photographyLightbox.types";
-import { toLightboxItem } from "../../utils/photography/photographyLightbox.items";
+import {
+  buildOrderedGallery,
+  tileExifParts,
+} from "../../utils/photography/galleryOrder";
+import { frameSlug } from "../../utils/photography/photographyLightbox.items";
+import { formatDisplayDate } from "../../utils/date";
 
 type GalleryAssetModule = {
   default: ImageMetadata;
@@ -16,12 +19,13 @@ type GalleryAssetModule = {
 
 type CategoryGalleryImage = {
   asset: ImageMetadata;
+  slug: string;
   alt: string;
   title: string;
-  tags: string[];
+  dateDisplay: string;
+  exifParts: string[];
   lightboxIndex: number;
   ratio: number;
-  exposure: string;
 };
 
 type CategoryGallerySection = {
@@ -30,8 +34,6 @@ type CategoryGallerySection = {
   description: string;
   images: CategoryGalleryImage[];
 };
-
-const typedGallery: GalleryImage[] = photographyGalleryData;
 
 const galleryAssetModules = import.meta.glob<GalleryAssetModule>(
   "../../assets/photography/**/*.{avif,gif,jpeg,jpg,png,webp}",
@@ -45,157 +47,260 @@ const galleryAssets = new Map(
   ]),
 );
 
-let lightboxIndex = 0;
-const imagesByCategory: CategoryGallerySection[] = [];
-const galleryLightboxItems: GalleryDialogImage[] = [];
-const frameSlugs = new Set<string>();
+const { sections } = buildOrderedGallery(
+  photographyCategories,
+  photographyGalleryData,
+);
 
-for (const category of photographyCategories) {
-  const categoryImages = typedGallery.filter(
-    (img) => img.category === category.id,
-  );
-  const images = [];
+const seenSlugs = new Set<string>();
+const visibleCategories: CategoryGallerySection[] = [];
 
-  for (const image of categoryImages) {
-    const assetPath = `${category.id}/${image.filename}`;
+for (const section of sections) {
+  if (section.entries.length === 0) continue;
+
+  const images: CategoryGalleryImage[] = section.entries.map((entry) => {
+    const assetPath = `${section.category.id}/${entry.image.filename}`;
     const asset = galleryAssets.get(assetPath);
-
     if (!asset) {
       throw new Error(`Missing photography asset: ${assetPath}`);
     }
-
-    const galleryItem = await toLightboxItem(image, category.label, asset, lightboxIndex);
-
-    if (frameSlugs.has(galleryItem.slug)) {
-      throw new Error(`Duplicate photography frame slug: ${galleryItem.slug}`);
+    const slug = frameSlug(entry.image);
+    if (seenSlugs.has(slug)) {
+      throw new Error(`Duplicate photography frame slug: ${slug}`);
     }
-    frameSlugs.add(galleryItem.slug);
+    seenSlugs.add(slug);
 
-    galleryLightboxItems.push(galleryItem);
-    images.push({
+    return {
       asset,
-      alt: image.alt,
-      title: image.title,
-      tags: image.tags,
-      lightboxIndex,
+      slug,
+      alt: entry.image.alt,
+      title: entry.image.title,
+      dateDisplay: entry.image.date.trim()
+        ? formatDisplayDate(entry.image.date)
+        : "",
+      exifParts: tileExifParts(entry.image.metadata),
+      lightboxIndex: entry.lightboxIndex,
       ratio: asset.width / asset.height,
-      exposure: galleryItem.exposure,
-    });
+    };
+  });
 
-    lightboxIndex += 1;
-  }
-
-  imagesByCategory.push({ ...category, images });
+  visibleCategories.push({
+    id: section.category.id,
+    label: section.category.label,
+    description: section.category.description,
+    images,
+  });
 }
 
-const visibleCategories: CategoryGallerySection[] = imagesByCategory.filter(
-  (category) => category.images.length > 0,
+const totalImages = visibleCategories.reduce(
+  (sum, cat) => sum + cat.images.length,
+  0,
 );
-const totalImages = typedGallery.length;
-const galleryLightboxItemsJson = JSON.stringify(galleryLightboxItems);
+
+const TILE_WIDTHS = [360, 560, 720, 1080];
+const TILE_QUALITY = 72;
+
+const sizesForRatio = (ratio: number) =>
+  `(max-width: 44rem) calc(100vw - 54px), (max-width: 64rem) ${Math.min(704, Math.ceil(ratio * 320))}px, ${Math.min(640, Math.ceil(ratio * 360))}px`;
+
+/* Preload only the LCP candidate (first frame) so Slow 4G mobile hits <= 2500ms. */
+const firstImage = visibleCategories[0]?.images[0];
+const lcpPreload = firstImage
+  ? await getImage({
+      src: firstImage.asset,
+      widths: TILE_WIDTHS,
+      sizes: sizesForRatio(firstImage.ratio),
+      format: "webp",
+      quality: TILE_QUALITY,
+    })
+  : null;
+const lcpSizes = firstImage ? sizesForRatio(firstImage.ratio) : "";
+const pageLead =
+  "Field notes in frames. Wildlife, birds, and macro studies from recent sessions.";
 ---
 
-<BaseLayout title="Gallery" path="/photography">
-  <div class="photography" data-gallery-root>
-    <section class="photography__hero page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="photography__title page-hero__title">Gallery</h1>
-        <p class="photography__lead page-hero__lead">
-          Field notes in frames. Wildlife, birds, and macro studies from recent
-          sessions.
-        </p>
-      </div>
+<BaseLayout
+  title="Gallery"
+  description={pageLead}
+  path="/photography"
+  footerVariant="compact"
+>
+  {
+    lcpPreload && (
+      <link
+        slot="head"
+        rel="preload"
+        as="image"
+        href={lcpPreload.src}
+        imagesrcset={lcpPreload.srcSet.attribute}
+        imagesizes={lcpSizes}
+        fetchpriority="high"
+      />
+    )
+  }
+
+  <div
+    class="gallery-page"
+    data-gallery-root
+    data-gallery-manifest="/photography/manifest.json"
+  >
+    <section class="gal-hero" aria-labelledby="gallery-heading">
+      <p class="gal-hero__eyebrow">Gallery</p>
+      <h1 class="gal-hero__title" id="gallery-heading">Gallery</h1>
+      <p class="gal-hero__lead">{pageLead}</p>
     </section>
 
     {
       visibleCategories.length > 0 && (
-        <nav class="photography__index" aria-label="Gallery sections">
-          <span class="photography__index-total">{totalImages} frames</span>
-          {visibleCategories.map((category: CategoryGallerySection) => (
-            <a class="photography__index-link" href={`#${category.id}`}>
-              {category.label} <span class="photography__index-count">{category.images.length}</span>
-            </a>
-          ))}
+        <nav class="cat-bar" aria-label="Gallery sections">
+          <div class="cat-bar__left">
+            <span class="cat-total">{totalImages} frames</span>
+            <ul class="cat-links">
+              {visibleCategories.map((category, idx) => (
+                <li>
+                  <a
+                    class:list={["cat-link", { "is-current": idx === 0 }]}
+                    href={`#${category.id}`}
+                    aria-current={idx === 0 ? "true" : undefined}
+                    data-cat-link
+                  >
+                    <span>{category.label}</span>
+                    <span class="cat-count">{category.images.length}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <span class="cat-order">Newest first</span>
         </nav>
       )
     }
 
     {
       totalImages === 0 && (
-        <p class="photography__empty">
-          No frames yet. Add images under <code>src/assets/photography/&lt;category&gt;</code>
-          and their entries in <code>src/data/photography</code>.
-        </p>
+        <section class="gal-empty" aria-label="Empty gallery">
+          <h2 class="gal-empty__title">No frames published yet</h2>
+          <p class="gal-empty__desc">New landscape photos will appear here.</p>
+        </section>
       )
     }
 
     {
-      visibleCategories.map(
-        (category: CategoryGallerySection, categoryIndex) => (
-          <section
-            class="photography__category"
-            id={category.id}
-            aria-labelledby={`${category.id}-title`}
-          >
-            <header class="photography__category-head">
-              <h2 class="photography__section-title" id={`${category.id}-title`}>
-                {category.label}
-              </h2>
-              <p class="photography__meta">
-                {category.images.length} {category.images.length === 1 ? "frame" : "frames"}&emsp;{category.description}
-              </p>
-            </header>
+      visibleCategories.map((category, categoryIndex) => (
+        <section
+          class="gal-section"
+          id={category.id}
+          aria-labelledby={`${category.id}-title`}
+        >
+          <header class="gal-head">
+            <h2 class="gal-sec-title" id={`${category.id}-title`}>
+              {category.label}
+            </h2>
+            <div class="gal-sec-meta">
+              <span class="gal-sec-count">
+                {category.images.length}{" "}
+                {category.images.length === 1 ? "frame" : "frames"}
+              </span>
+              <span>{category.description}</span>
+            </div>
+          </header>
 
-            <ul class="photography__sheet">
-              {category.images.map(
-                (image: CategoryGalleryImage, imageIndex: number) => (
-                  <li class="photography__frame" style={`--ar: ${image.ratio.toFixed(4)}`}>
-                    <figure class="photography__shot card-link">
-                      <button
-                        class="photography__shot-link card-link__target"
-                        type="button"
-                        data-gallery-trigger
-                        data-gallery-index={String(image.lightboxIndex)}
-                        aria-haspopup="dialog"
-                        aria-label={`Open ${image.title} in gallery view`}
-                      >
+          <ul class="sheet-grid">
+            {category.images.map((image, imageIndex) => {
+              const isLcp = categoryIndex === 0 && imageIndex === 0;
+              return (
+                <li
+                  class="plate-tile"
+                  style={`--ar: ${image.ratio.toFixed(4)}`}
+                >
+                  <button
+                    class="shot-btn"
+                    type="button"
+                    data-gallery-trigger
+                    data-gallery-index={String(image.lightboxIndex)}
+                    data-gallery-slug={image.slug}
+                    aria-haspopup="dialog"
+                    aria-label={`Open ${image.title} in gallery view`}
+                  >
+                    <span class="aperture">
+                      <span class="brk brk-tl" aria-hidden="true"></span>
+                      <span class="brk brk-tr" aria-hidden="true"></span>
+                      <span class="brk brk-bl" aria-hidden="true"></span>
+                      <span class="brk brk-br" aria-hidden="true"></span>
+                      <span class="aperture-frame">
                         <Image
-                          class="photography__image"
+                          class="aperture-img"
                           src={image.asset}
                           alt={image.alt}
-                          widths={[480, 720, 1080]}
-                          sizes={`(max-width: 48rem) 100vw, ${Math.ceil(image.ratio * 360)}px`}
-                          quality="high"
-                          loading={
-                            categoryIndex === 0 && imageIndex < 2
-                              ? "eager"
-                              : "lazy"
-                          }
-                          fetchpriority={
-                            categoryIndex === 0 && imageIndex === 0
-                              ? "high"
-                              : "auto"
-                          }
+                          widths={TILE_WIDTHS}
+                          sizes={sizesForRatio(image.ratio)}
+                          format="webp"
+                          quality={TILE_QUALITY}
+                          loading={isLcp ? "eager" : "lazy"}
+                          fetchpriority={isLcp ? "high" : "auto"}
+                          decoding={isLcp ? "sync" : "async"}
                         />
-                      </button>
-                      <figcaption class="photography__caption">
-                        <span class="photography__caption-title">{image.title}</span>
-                        {image.exposure && (
-                          <ExposureLine class="photography__caption-exif" value={image.exposure} />
-                        )}
-                      </figcaption>
-                    </figure>
-                  </li>
-                ),
-              )}
-            </ul>
-          </section>
-        ),
-      )
+                      </span>
+                    </span>
+                  </button>
+
+                  <div class="tile-cap">
+                    <div
+                      class:list={[
+                        "tile-head",
+                        { "tile-head--no-exif": image.exifParts.length === 0 },
+                      ]}
+                    >
+                      <h3 class="tile-title">{image.title}</h3>
+                      {image.dateDisplay && (
+                        <span class="tile-date">{image.dateDisplay}</span>
+                      )}
+                    </div>
+                    {image.exifParts.length > 0 && (
+                      <div class="tile-exif">
+                        {image.exifParts.map((part) => (
+                          <span>{part}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))
     }
 
-    {/* Pre-open feedback lives outside the dialog: a closed <dialog> is not
-        rendered, so a status inside it is neither seen nor announced. */}
+    <div class="gal-cta-wrap">
+      <a
+        class="gal-cta-btn"
+        href="https://www.instagram.com/ritikpatni_/"
+        rel="me noopener noreferrer"
+      >
+        <span class="gal-cta-label">More photos on Instagram</span>
+        <span class="gal-cta-handle">
+          <span>@ritikpatni_</span>
+          <svg
+            class="ext-arrow"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M7 17L17 7"></path>
+            <path d="M7 7h10v10"></path>
+          </svg>
+        </span>
+      </a>
+    </div>
+
     <p
       class="photography__gallery-status"
       data-gallery-open-status
@@ -203,6 +308,6 @@ const galleryLightboxItemsJson = JSON.stringify(galleryLightboxItems);
       aria-live="polite"
       hidden
     ></p>
-    <PhotographyLightbox galleryLightboxItemsJson={galleryLightboxItemsJson} />
+    <PhotographyLightbox />
   </div>
 </BaseLayout>

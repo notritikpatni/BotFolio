@@ -19,7 +19,7 @@
     "routes:ci": "node scripts/route-contracts.mjs",
     "resume:pdf": "node scripts/resume-pdf.mjs",
     "resume:check": "node scripts/resume-check.mjs",
-    "qa:site": "npm run check && npm run build && npm run a11y:routes && npm run routes:ci && npm run resume:check && node --test scripts/shell.test.mjs scripts/home-blog.test.mjs scripts/library.test.mjs scripts/about-contact.test.mjs scripts/resume-inputs.test.mjs scripts/post-dates.test.mjs scripts/structured-data.test.mjs scripts/archive.test.mjs scripts/search.test.mjs scripts/search-index.test.mjs",
+    "qa:site": "npm run check && npm run build && npm run a11y:routes && npm run routes:ci && npm run resume:check && node --test scripts/shell.test.mjs scripts/home-blog.test.mjs scripts/library.test.mjs scripts/about-contact.test.mjs scripts/gallery-coding.test.mjs scripts/resume-inputs.test.mjs scripts/post-dates.test.mjs scripts/structured-data.test.mjs scripts/archive.test.mjs scripts/search.test.mjs scripts/search-index.test.mjs",
     "content:frontmatter:parity": "node scripts/content-frontmatter-parity.mjs",
     "content:frontmatter:fix": "node scripts/content-frontmatter-parity.mjs --write",
     "content:frontmatter:ci": "node scripts/content-frontmatter-parity.mjs --ci",

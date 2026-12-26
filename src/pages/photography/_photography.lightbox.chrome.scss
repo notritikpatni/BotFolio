@@ -1,17 +1,14 @@
-/* Viewer chrome that isn't scoped to the dialog shell: icon size, the
-   loading status chip, and the action tooltips. Lives with the lightbox so
-   every page that mounts the viewer (the gallery, the home strip) gets it. */
-:where(.photography__lightbox, .photography__gallery-status) {
-  --photography-icon-size: var(--size-3);
-  --photography-tooltip-gap: var(--size-2);
-  --photography-tooltip-padding-block: var(--size-2);
-  --photography-tooltip-padding-inline: var(--size-3);
+/* Lightbox icon sizing and pre-open status toast (shown outside closed dialog). */
+
+.photography__inline-icon {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  flex: none;
 }
 
-.photography__inline-icon,
 .photography__nav-icon {
-  inline-size: var(--photography-icon-size);
-  block-size: var(--photography-icon-size);
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
   flex: none;
 }
 
@@ -24,55 +21,15 @@
   margin: 0;
   padding: 0.65rem 0.9rem;
   transform: translate(-50%, -50%);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-round);
-  background: color-mix(in srgb, var(--bg-soft) 92%, transparent);
-  color: var(--text);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--bg) 45%, transparent);
-  font-size: 0.85rem;
+  border: 1px solid var(--color-accent-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
   text-align: center;
-}
 
-/* ─── Tooltip (lightbox actions) ───────────────────────────── */
-
-.photography__lightbox-action[data-tooltip],
-.photography__lightbox-close[data-tooltip] {
-  position: relative;
-
-  &::after {
-    position: absolute;
-    inset-inline-start: 50%;
-    inset-block-start: 100%;
-    margin-block-start: var(--photography-tooltip-gap);
-    padding-block: var(--photography-tooltip-padding-block);
-    padding-inline: var(--photography-tooltip-padding-inline);
-    border-radius: var(--radius-2);
-    background: color-mix(in srgb, var(--bg), black 8%);
-    color: var(--text);
-    content: attr(data-tooltip);
-    font-size: var(--font-size-0);
-    line-height: 1;
-    white-space: nowrap;
-    box-shadow: var(--shadow-3);
-    opacity: 0;
-    pointer-events: none;
-    /* Exception: negative token offset for tooltip entrance animation. */
-    transform: translate(-50%, calc(var(--size-1) * -1));
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
-  }
-
-  /* Touch has no hover: a tapped button would keep its tooltip up. */
-  &:focus-visible::after {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover::after {
-      opacity: 1;
-      transform: translate(-50%, 0);
-    }
+  &[hidden] {
+    display: none;
   }
 }

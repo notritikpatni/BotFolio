@@ -1,19 +1,18 @@
-/* ═════════════════════════════════════════════════════════════════
-   Lightbox — full-screen viewer on near-opaque ink
-   The viewer is always ink, whichever theme the page is in, so its own
-   colors are fixed here rather than read from the theme tokens.
-   ═════════════════════════════════════════════════════════════════ */
+/* ==========================================================================
+   Lightbox shell: Approved Flow 4 Lightbox Open + States frames.
+   Always dark ground (--color-lightbox-bg: #050405) in both light and dark
+   site themes, with solid-backed controls and 18.6:1 collars over bright
+   photographs.
+   ========================================================================== */
 
 .photography__lightbox {
-  --lb-tag: rgb(29 27 22 / 0.78);
-  --lb-cream: #f7f4ed;
-  --lb-cream-muted: #d9d3c4;
-  --lb-line: rgb(247 244 237 / 0.16);
-  --lb-gap: clamp(0.75rem, 2vw, 1.5rem);
-  --lb-target: 44px;
-  --lb-top: calc(var(--lb-gap) + var(--lb-target) + 0.75rem);
-  --lb-bottom: 6.75rem;
-  --lb-zone: clamp(4rem, 6vw, 5.5rem);
+  --lb-bg: var(--color-lightbox-bg, #050405);
+  --lb-ink: var(--color-lightbox-text, #f7f4ed);
+  --lb-muted: var(--color-lightbox-muted, #d9d3c4);
+  --lb-surface: color-mix(in srgb, var(--lb-ink) 6%, var(--lb-bg));
+  --lb-rule: color-mix(in srgb, var(--lb-muted) 28%, var(--lb-bg));
+  --lb-rule-strong: color-mix(in srgb, var(--lb-muted) 42%, var(--lb-bg));
+  --lb-target: var(--spacing-target, 44px);
 
   position: fixed;
   inset: 0;
@@ -25,56 +24,251 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--lb-cream);
-  /* clip, not hidden: the off-canvas metadata panel and edge tooltips must
-     never become a horizontal scroll (focus could otherwise scroll to them). */
+  color: var(--lb-ink);
   overflow: clip;
   overscroll-behavior: contain;
 
-  /* The ink sheet. On ::backdrop (not the dialog box) so the blur reliably
-     samples the page beneath; the dialog box itself stays transparent. Custom
-     properties don't inherit into ::backdrop, hence the literal values. */
   &::backdrop {
-    background: rgb(12 12 10 / 0.92);
-    /* Unprefixed only: with both written, the CSS minifier keeps just the
-       -webkit- form and Chromium paints no blur. */
-    backdrop-filter: blur(8px);
+    background: transparent;
   }
 
   &[open] {
     display: block;
   }
+
+  /* Release clicks immediately once close starts so the page behind is never blocked. */
+  &.is-closing {
+    z-index: calc(var(--z-overlay) + 20);
+    pointer-events: none;
+  }
+
+  :where(a, button):focus-visible {
+    outline: 2px solid var(--lb-ink);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
+}
+
+.photography__lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--lb-bg);
+  z-index: 0;
 }
 
 .photography__lightbox-shell {
   position: relative;
+  z-index: 1;
   inline-size: 100%;
   block-size: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Frame: the whole viewer is the stage; the photo is centred in the space
-   between the top bar and the caption strip. */
+/* Top bar: counter, hash, and 44x44 bordered controls. */
+.photography__lightbox-topbar {
+  position: relative;
+  z-index: 30;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: calc(0.875rem + env(safe-area-inset-top, 0px)) 1.25rem 0.875rem;
+  background: var(--lb-bg);
+  border-bottom: 1px solid var(--lb-rule);
+  transition: opacity 200ms var(--ease-out);
+}
+
+.photography__lightbox-pager,
+.photography__lightbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.photography__lightbox-counter {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--lb-target);
+  margin: 0;
+  padding: 0 0.75rem;
+  background: var(--lb-bg);
+  color: var(--lb-ink);
+  border: 1.5px solid var(--lb-muted);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.photography__lightbox-hash {
+  padding: 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--lb-muted);
+  overflow-wrap: break-word;
+}
+
+.lb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--lb-target);
+  block-size: var(--lb-target);
+  flex: none;
+  padding: 0;
+  background: var(--lb-bg);
+  color: var(--lb-ink);
+  border: 1.5px solid var(--lb-muted);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) var(--ease-hover),
+    border-color var(--dur-hover) var(--ease-hover),
+    color var(--dur-hover) var(--ease-hover),
+    transform var(--dur-press) var(--ease-out);
+
+  &:active {
+    background: color-mix(in srgb, var(--lb-ink) 16%, var(--lb-bg));
+  }
+
+  &[hidden] {
+    display: none;
+  }
+
+  &[aria-expanded="true"] {
+    background: var(--lb-ink);
+    color: var(--lb-bg);
+    border-color: var(--lb-ink);
+
+    &:active {
+      background: var(--lb-muted);
+      color: var(--lb-bg);
+      border-color: var(--lb-muted);
+    }
+  }
+
+  /* Muted token colors instead of opacity: 0.4 so disabled controls stay >= 3:1
+     and remain keyboard focusable (approved F4 States). */
+  &[aria-disabled="true"] {
+    background: var(--lb-bg);
+    color: color-mix(in srgb, var(--lb-muted) 68%, var(--lb-bg));
+    border-color: color-mix(in srgb, var(--lb-muted) 58%, var(--lb-bg));
+    cursor: default;
+  }
+}
+
+.lb-photo-collar {
+  display: inline-flex;
+}
+
+/* Desktop/tablet (>= 48rem): edge Prev/Next sit in a solid #050405 collar
+   vertically centered over the stage while staying first in DOM Tab order. */
+@media (min-width: 48rem) {
+  .lb-photo-collar {
+    padding: 5px;
+    background: var(--lb-bg);
+    border-radius: var(--radius-sm);
+
+    .lb-btn {
+      border-color: var(--lb-ink);
+
+      &[aria-disabled="true"] {
+        border-color: color-mix(in srgb, var(--lb-muted) 58%, var(--lb-bg));
+      }
+    }
+  }
+
+  .lb-edge-anchor {
+    position: fixed;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    z-index: 25;
+    transition: opacity 200ms var(--ease-out);
+
+    &--prev {
+      inset-inline-start: 0.75rem;
+    }
+
+    &--next {
+      inset-inline-end: 0.75rem;
+    }
+  }
+
+  /* Shift the Next edge collar clear of the docked metadata side panel on desktop. */
+  .photography__lightbox-shell[data-metadata-visible="true"] .lb-edge-anchor--next {
+    inset-inline-end: calc(min(21.25rem, 42vw) + 1rem);
+  }
+}
+
+@media (max-width: 63.99rem) and (min-width: 48rem) {
+  .photography__lightbox-shell[data-metadata-visible="true"] .lb-edge-anchor--next {
+    inset-inline-end: 0.75rem;
+  }
+}
+
+/* Mobile (< 48rem): Prev, Counter, Next sit inline in the topbar as [<] [4 / 30] [>]. */
+@media (max-width: 47.99rem) {
+  .photography__lightbox-topbar {
+    padding: calc(0.625rem + env(safe-area-inset-top, 0px)) 0.75rem 0.625rem;
+    justify-content: flex-start;
+  }
+
+  .photography__lightbox-pager {
+    inline-size: 100%;
+  }
+
+  .lb-edge-anchor--prev {
+    order: 1;
+  }
+
+  .photography__lightbox-counter {
+    order: 2;
+  }
+
+  .lb-edge-anchor--next {
+    order: 3;
+  }
+
+  .photography__lightbox-hash {
+    display: none;
+  }
+}
+
+/* Body: stage + optional desktop metadata side drawer. */
+.photography__lightbox-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
 .photography__lightbox-frame {
-  position: absolute;
-  inset: 0;
-  /* Panzoom also sets these inline; here so the first paint matches. */
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
   overflow: hidden;
   touch-action: none;
+  container-type: size;
 }
 
-/* Stage: exactly the frame's box (no padding on the frame, so Panzoom's
-   focal-point and containment maths see the stage filling its parent).
-   It carries the zoom transform; the photo inside keeps its own transform
-   for the swipe drag. */
 .photography__lightbox-stage {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   box-sizing: border-box;
   inline-size: 100%;
   block-size: 100%;
-  padding-block: var(--lb-top) var(--lb-bottom);
-  /* Panzoom's default 'move' cursor is cleared in the script; these say
-     what a press will do instead. */
+  padding: 1.5rem 5rem;
+  container-type: size;
+
   @media (hover: hover) and (pointer: fine) {
     .photography__lightbox-image {
       cursor: zoom-in;
@@ -95,21 +289,31 @@
   }
 }
 
+@media (max-width: 47.99rem) {
+  .photography__lightbox-stage {
+    padding: 0.75rem;
+  }
+}
+
 .photography__lightbox-image,
 .photography__lightbox-placeholder {
   grid-area: 1 / 1;
   display: block;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
   inline-size: min(
-    var(--lb-image-width),
-    92vw,
-    calc((100dvh - var(--lb-top) - var(--lb-bottom)) * var(--lb-image-ratio))
+    var(--lb-image-width, 100cqi),
+    100cqi,
+    calc(100cqb * var(--lb-image-ratio, 1.5))
   );
-  aspect-ratio: var(--lb-image-ratio);
   block-size: auto;
-  max-inline-size: 92vw;
+  max-inline-size: 100%;
   max-block-size: 100%;
+  aspect-ratio: var(--lb-image-ratio);
   object-fit: contain;
-  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--lb-muted) 25%, var(--lb-bg));
+  border-radius: var(--radius-xs);
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -118,7 +322,7 @@
   filter: blur(4px);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 200ms ease-out;
+  transition: opacity 160ms ease-out;
 
   &[hidden] {
     display: none;
@@ -132,9 +336,7 @@
 
 .photography__lightbox-image {
   position: relative;
-  transition:
-    opacity 200ms ease-out,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 150ms var(--ease-out);
 
   &.is-swapping,
   &[data-image-state="error"] {
@@ -142,295 +344,214 @@
     transition: none;
   }
 
+  &.is-instant,
   &.is-dragging {
     transition: none;
   }
 }
 
-/* Top bar: counter chip + actions, top-right corner. */
-.photography__lightbox-topbar {
+.photography__lightbox-loading {
   position: absolute;
-  inset-block-start: calc(var(--lb-gap) + env(safe-area-inset-top, 0px));
-  inset-inline-end: calc(var(--lb-gap) + env(safe-area-inset-right, 0px));
-  z-index: 30;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  background: var(--lb-bg);
+  color: var(--lb-muted);
+  border: 1px solid var(--lb-rule-strong);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.photography__lightbox-error {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  inline-size: min(26rem, calc(100% - 16px));
+  max-block-size: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 1.25rem;
+  background: var(--lb-surface);
+  color: var(--lb-ink);
+  border: 1px solid var(--lb-rule-strong);
+  border-radius: var(--radius-xs);
+  text-align: center;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.photography__lightbox-error-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--lb-ink);
+}
+
+.photography__lightbox-error-desc {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  color: var(--lb-muted);
+}
+
+.photography__lightbox-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
 }
 
-.photography__lightbox-counter {
-  margin: 0;
-  padding: 0.35rem 0.7rem;
-  border-radius: var(--radius-round);
-  background: var(--lb-tag);
-  color: var(--lb-cream);
-  font-family: var(--font-meta);
-  font-style: italic;
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.photography__lightbox-actions {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.photography__lightbox-action,
-.photography__lightbox-close {
-  inline-size: var(--lb-target);
-  block-size: var(--lb-target);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-round);
-  background: var(--lb-tag);
-  color: var(--lb-cream);
+.photography__lightbox-error-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--lb-target);
+  padding: 0 1rem;
+  border: 1.5px solid var(--lb-muted);
+  border-radius: var(--radius-xs);
+  background: var(--lb-bg);
+  color: var(--lb-ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
   cursor: pointer;
-  transition:
-    background-color 200ms ease,
-    border-color 200ms ease;
 
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      border-color: var(--lb-line);
-      background: rgb(29 27 22 / 0.95);
-    }
+  &--primary {
+    background: var(--lb-ink);
+    color: var(--lb-bg);
+    border-color: var(--lb-ink);
+    font-weight: 500;
   }
 
   &[hidden] {
     display: none;
   }
+}
 
-  /* aria-disabled, not disabled: a zoom button stays focusable at its
-     limit, so keyboard focus isn't dropped mid-press. */
-  &[aria-disabled="true"] {
-    opacity: 0.4;
-    cursor: default;
+@container (max-width: 18em) {
+  .photography__lightbox-error {
+    padding: 0.625rem 0.5rem;
+  }
+
+  .photography__lightbox-error-title {
+    gap: 0.25rem;
+    margin-block-end: 0.25rem;
+  }
+
+  .photography__lightbox-error-desc {
+    margin-block-end: 0.5rem;
   }
 }
 
-/* Touch zooms with pinch and double-tap, so the buttons would only crowd
-   the top bar there. */
-@media (hover: none) and (pointer: coarse) {
-  .photography__lightbox-zoom {
-    display: none;
-  }
-}
-
-/* Prev / next live in the pager, flanking the counter. */
-.photography__lightbox-pager {
-  display: flex;
-  align-items: center;
-  border-radius: var(--radius-round);
-}
-
-.photography__lightbox-nav {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-round);
-  background: transparent;
-  color: var(--lb-cream);
-  cursor: pointer;
-
-  &:disabled {
-    display: none;
-  }
-}
-
-/* Fine pointers: the buttons break out of the pager into tall edge
-   click-zones with a quiet chevron that brightens on hover. Fixed, so they
-   size against the viewer rather than the top bar. The top bar drops its
-   stacking context here so the zones keep their place beneath the metadata
-   panel; the counter and actions carry the bar's layer themselves. */
-@media (hover: hover) and (pointer: fine) {
-  .photography__lightbox-topbar {
-    z-index: auto;
-  }
-
-  .photography__lightbox-counter,
-  .photography__lightbox-actions {
-    position: relative;
-    z-index: 30;
-  }
-
-  .photography__lightbox-nav {
-    position: fixed;
-    inset-block: var(--lb-top) var(--lb-bottom);
-    z-index: 20;
-    inline-size: var(--lb-zone);
-    border-radius: 0;
-    opacity: 0.55;
-    transition: opacity 200ms ease;
-
-    &--prev {
-      inset-inline-start: 0;
-    }
-
-    &--next {
-      inset-inline-end: 0;
-    }
-
-    .photography__nav-icon {
-      inline-size: 1.75rem;
-      block-size: 1.75rem;
-      padding: 0.6rem;
-      box-sizing: content-box;
-      border-radius: var(--radius-round);
-      background: var(--lb-tag);
-    }
-
-    &:hover,
-    &:focus-visible {
-      opacity: 1;
-    }
-  }
-
-  /* Keep the photo clear of the edge zones. */
-  .photography__lightbox-image,
-  .photography__lightbox-placeholder {
-    max-inline-size: min(92vw, calc(100vw - 2 * var(--lb-zone)));
-  }
-}
-
-/* Touch: one joined chip in the top bar — ‹ 3 / 39 › — clear of the photo.
-   Swipe stays the fast path; these are the path screen readers can use. */
-@media (hover: none), (pointer: coarse) {
-  .photography__lightbox-pager {
-    background: var(--lb-tag);
-    transition: background-color 240ms ease;
-  }
-
-  .photography__lightbox-counter {
-    padding-inline: 0.25rem;
-    background: transparent;
-    transition: background-color 240ms ease;
-  }
-
-  .photography__lightbox-nav {
-    inline-size: var(--lb-target);
-    block-size: var(--lb-target);
-
-    .photography__nav-icon {
-      inline-size: 1.25rem;
-      block-size: 1.25rem;
-    }
-
-    &:active {
-      background: rgb(29 27 22 / 0.95);
-    }
-  }
-
-  /* Chrome hidden: the arrows fade and the counter becomes its own chip,
-     widened into the arrows' space without moving its text. */
-  .photography__lightbox-shell[data-ui-visible="false"] {
-    .photography__lightbox-pager {
-      background: transparent;
-    }
-
-    .photography__lightbox-counter {
-      margin-inline: -0.45rem;
-      padding-inline: 0.7rem;
-      background: var(--lb-tag);
-    }
-  }
-}
-
-/* Caption: the contact-sheet tag — serif title over a mono EXIF line — set on
-   an ink scrim, bottom-left, over the backdrop rather than the photo. */
+/* Bottom caption bar: italic serif title on left, mono date + EXIF on right. */
 .photography__lightbox-caption {
-  position: absolute;
-  inset-block-end: calc(var(--lb-gap) + env(safe-area-inset-bottom, 0px));
-  inset-inline-start: calc(var(--lb-gap) + env(safe-area-inset-left, 0px));
-  z-index: 25;
-  max-inline-size: min(36rem, calc(100% - 2 * var(--lb-gap)));
-  padding: 0.55rem 0.8rem 0.6rem;
-  border-radius: var(--radius-sm);
-  background: var(--lb-tag);
-  color: var(--lb-cream);
+  position: relative;
+  z-index: 20;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.375rem 1.25rem;
+  padding: 0.875rem 1.25rem calc(0.875rem + env(safe-area-inset-bottom, 0px));
+  background: var(--lb-surface);
+  border-top: 1px solid var(--lb-rule-strong);
+  transition: opacity 200ms var(--ease-out);
 }
 
 .photography__lightbox-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: 0;
-  color: var(--lb-cream);
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: normal;
+  color: var(--lb-ink);
+  overflow-wrap: break-word;
 }
 
 .photography__lightbox-caption-meta {
-  margin: 0.2rem 0 0;
-  font-family: var(--font-meta);
-  font-style: italic;
-  font-size: 0.9rem;
-  line-height: 1.45;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  color: var(--lb-cream-muted);
+  color: var(--lb-muted);
+  overflow-wrap: break-word;
 
   &:empty {
     display: none;
   }
 }
 
-/* Same wrap rule as components/ExposureLine.astro: lines break between
-   parts, and the spacer in front of a part that starts a line is clipped. */
-.photography__lightbox-caption-line {
-  display: block;
-  overflow: hidden;
+@media (max-width: 47.99rem) {
+  .photography__lightbox-caption {
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .photography__lightbox-title {
+    font-size: 1.25rem;
+  }
 }
 
-.photography__lightbox-caption-parts {
-  display: flex;
-  flex-wrap: wrap;
-  margin-inline-start: -1.25em;
-}
-
-.photography__lightbox-caption-part::before {
-  content: "";
-  display: inline-block;
-  inline-size: 1.25em;
-  text-align: center;
-}
-
-/* Chrome toggle (tap the photo): controls and caption fade; the counter
-   chip stays so the viewer never loses its place. */
-.photography__lightbox-actions,
-.photography__lightbox-caption,
-.photography__lightbox-nav {
-  transition: opacity 240ms ease;
-}
-
+/* Photo tap toggles UI chrome visibility. */
 .photography__lightbox-shell[data-ui-visible="false"] {
   .photography__lightbox-actions,
   .photography__lightbox-caption,
-  .photography__lightbox-nav {
+  .lb-edge-anchor {
     opacity: 0;
     pointer-events: none;
   }
 }
 
-@media (max-width: 48rem) {
-  .photography__lightbox {
-    --lb-bottom: 7.25rem;
+@media (hover: hover) and (pointer: fine) {
+  .lb-btn:hover:not([aria-disabled="true"]):not([aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--lb-ink) 16%, var(--lb-bg));
+    border-color: var(--lb-ink);
   }
 
-  .photography__lightbox-caption {
-    inset-inline-end: calc(var(--lb-gap) + env(safe-area-inset-right, 0px));
-    max-inline-size: none;
+  .lb-btn[aria-expanded="true"]:hover {
+    background: var(--lb-muted);
+    color: var(--lb-bg);
+    border-color: var(--lb-muted);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .lb-btn:active:not([aria-disabled="true"]) {
+      transform: scale(0.97);
+    }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lb-btn,
+  .photography__lightbox-topbar,
+  .photography__lightbox-caption,
   .photography__lightbox-placeholder,
   .photography__lightbox-image,
-  .photography__lightbox-actions,
-  .photography__lightbox-caption,
-  .photography__lightbox-nav {
+  .lb-edge-anchor {
     transition: none;
   }
 }
