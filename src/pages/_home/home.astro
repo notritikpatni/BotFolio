@@ -163,7 +163,9 @@ const homeBooks = allBooks.map((book) => ({
 }));
 
 const plateBook = homeBooks.find((b) => b.cover) ?? homeBooks[0];
-const indexBooks = homeBooks.slice(0, 5);
+const indexBooks = homeBooks
+  .filter((b) => b.slug !== plateBook?.slug)
+  .slice(0, 5);
 ---
 
 <BaseLayout
@@ -179,6 +181,24 @@ const indexBooks = homeBooks.slice(0, 5);
     as="font"
     type="font/woff2"
     crossorigin
+  />
+  <link
+    slot="head"
+    rel="preload"
+    href="/artwork/vulture-light-red.svg"
+    as="image"
+    type="image/svg+xml"
+    media="(prefers-color-scheme: light)"
+    fetchpriority="high"
+  />
+  <link
+    slot="head"
+    rel="preload"
+    href="/artwork/vulture-dark-red.svg"
+    as="image"
+    type="image/svg+xml"
+    media="(prefers-color-scheme: dark)"
+    fetchpriority="high"
   />
 
   <div class="home-page">

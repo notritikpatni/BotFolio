@@ -7,6 +7,7 @@
 type GlideDirection = "open" | "back";
 
 interface PendingGlide {
+  id: number;
   slug: string;
   direction: GlideDirection;
   oldRect: DOMRect;
@@ -19,6 +20,7 @@ const EASE_GLIDE = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 const EASE_FADE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 let bound = false;
+let glideSeq = 0;
 let pending: PendingGlide | null = null;
 let activeAnimations: Animation[] = [];
 
@@ -68,6 +70,7 @@ const cancelActiveAnimations = () => {
 };
 
 const resetGlide = () => {
+  glideSeq += 1;
   cancelActiveAnimations();
   clearTitleNames(document);
   document.documentElement.removeAttribute("data-title-glide");
@@ -159,12 +162,13 @@ export function bindPostTitleGlide() {
       oldRect.top < window.innerHeight;
     if (!inViewport) return;
 
+    const id = ++glideSeq;
     const oldFontSize = Number.parseFloat(getComputedStyle(oldEl).fontSize) || 24;
     oldEl.style.viewTransitionName = "post-title";
     oldEl.setAttribute("data-title-glide-active", "");
     document.documentElement.setAttribute("data-title-glide", direction);
 
-    pending = { slug, direction, oldRect, oldFontSize };
+    pending = { id, slug, direction, oldRect, oldFontSize };
   });
 
   document.addEventListener("astro:before-swap", (event) => {
@@ -211,6 +215,7 @@ export function bindPostTitleGlide() {
     if (!current) return;
 
     const cleanup = () => {
+      if (current.id !== glideSeq) return;
       cancelActiveAnimations();
       clearTitleNames(document);
       document.documentElement.removeAttribute("data-title-glide");
@@ -244,7 +249,11 @@ export function bindPostTitleGlide() {
 
     vt.ready
       .then(() => {
-        if (reducedMotion() || document.documentElement.hasAttribute("data-motion-instant")) {
+        if (
+          current.id !== glideSeq ||
+          reducedMotion() ||
+          document.documentElement.hasAttribute("data-motion-instant")
+        ) {
           return;
         }
         const root = document.documentElement;

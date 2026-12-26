@@ -53,6 +53,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-inline-size: var(--spacing-target);
   min-block-size: var(--spacing-target);
   padding: 0 16px;
   border: 1px solid var(--color-accent-strong);

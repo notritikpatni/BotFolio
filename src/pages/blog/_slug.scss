@@ -605,7 +605,7 @@
       }
     }
 
-    .diagram-zoom-btn {
+    .diagram-zoom-btn:not([hidden]) {
       display: inline-flex;
     }
   }

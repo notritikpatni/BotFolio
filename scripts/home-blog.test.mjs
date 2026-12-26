@@ -96,6 +96,22 @@ test("Home page has approved headline, vulture artwork, featured essay, clean da
   assert.ok(mainText.includes("Library"), "Home must include 'Library' section");
   assert.ok(mainText.includes("Open library"), "Home must include 'Open library' CTA");
 
+  // Plate book must not duplicate as a row in the Home Library index list
+  const plateTitleMatch = mainHtml.match(
+    /<h3\b[^>]*class=["'][^"']*\bhome-book-plate__title\b[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i,
+  );
+  const rowTitleMatches = [
+    ...mainHtml.matchAll(
+      /<h3\b[^>]*class=["'][^"']*\bhome-library-row__title\b[^"']*["'][^>]*>([\s\S]*?)<\/h3>/gi,
+    ),
+  ].map((m) => stripTags(m[1]));
+  assert.ok(plateTitleMatch, "Home Library plate must render a book title");
+  assert.equal(rowTitleMatches.length, 5, "Home Library index must render 5 rows");
+  assert.ok(
+    !rowTitleMatches.includes(stripTags(plateTitleMatch[1])),
+    `Home Library plate book '${stripTags(plateTitleMatch[1])}' must not duplicate in the index list`,
+  );
+
   assert.ok(!mainText.includes("·"), "Home must not contain '·' separators");
   assert.ok(!mainText.includes("—"), "Home must not contain em dashes");
   assert.ok(!/2026\s*·\s*Week/i.test(mainText), "Home weekly titles must not use '2026 · Week'");
@@ -195,8 +211,13 @@ test("Blog post has 660px prose column, dark sideways-scrolling code, table scro
   assert.match(mainHtml, /table-scroll-wrap/i, "Post tables must be wrapped in .table-scroll-wrap");
   assert.match(mainHtml, /Scroll sideways/i, "Post tables must include 'Scroll sideways' cue");
 
-  // Diagram zoom dialog present
+  // Diagram zoom dialog & no-JS hidden zoom button with magnifier icon present
   assert.match(mainHtml, /<dialog\b[^>]*data-diagram-lightbox\b/i, "Post must include diagram zoom dialog");
+  assert.match(
+    mainHtml,
+    /<button\b[^>]*data-diagram-zoom-trigger\b[^>]*\bhidden\b[^>]*>[\s\S]*?<svg\b/i,
+    "Diagram zoom button must be hidden in static HTML (no-JS safe) and include magnifier SVG",
+  );
 
   // Back link wording
   assert.match(

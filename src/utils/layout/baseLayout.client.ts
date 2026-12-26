@@ -176,12 +176,18 @@ const bindMotionModality = () => {
 
   document.addEventListener("astro:before-swap", (event) => {
     const instant = shouldSuppressTransition();
-    const swapEvent = event as Event & { newDocument?: Document };
+    const swapEvent = event as Event & {
+      newDocument?: Document;
+      viewTransition?: ViewTransition;
+    };
     document.documentElement.toggleAttribute("data-motion-instant", instant);
     swapEvent.newDocument?.documentElement.toggleAttribute(
       "data-motion-instant",
       instant,
     );
+    if (instant) {
+      swapEvent.viewTransition?.skipTransition?.();
+    }
     if (swapEvent.newDocument) {
       swapEvent.newDocument.documentElement.dataset.inputModality =
         lastInputModality;
