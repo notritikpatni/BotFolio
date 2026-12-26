@@ -1,5 +1,5 @@
 import { getImage } from "astro:assets";
-import type { GalleryImage, PhotoMetadata } from "../../data/photography";
+import type { GalleryImage } from "../../data/photography";
 import { formatDisplayDate } from "../date";
 import { lightboxExposureParts } from "./galleryOrder";
 import type {
@@ -9,9 +9,6 @@ import type {
 
 /* Build-time only: turns gallery frames into the JSON served by
    /photography/manifest.json on demand. */
-
-export const exposureOf = (meta?: PhotoMetadata) =>
-  lightboxExposureParts(meta).join(" ");
 
 /* Deep-link id (#<slug>): the asset filename without its extension. */
 export const frameSlug = (image: GalleryImage) =>

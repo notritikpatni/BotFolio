@@ -134,7 +134,8 @@ export function initPhotographyLightbox(
     }
   };
 
-  const cancelRunningAnimations = () => {
+  const cancelRunningAnimations = (options?: { reopening?: boolean }) => {
+    const wasClosing = isClosingAnimated;
     animGeneration += 1;
     clearCloseTimer();
     const running = activeAnimations;
@@ -148,6 +149,10 @@ export function initPhotographyLightbox(
     }
     dialog.classList.remove("is-closing");
     isClosingAnimated = false;
+    /* Never leave a non-modal dialog open after cancelling a close animation. */
+    if (wasClosing && dialog.open && !options?.reopening) {
+      dialog.close();
+    }
   };
 
   const trackAnimation = (anim: Animation) => {
@@ -172,6 +177,8 @@ export function initPhotographyLightbox(
     }
   };
 
+  let focusRetryOnNextError = false;
+
   const setGalleryImageState = (imageState: "loading" | "loaded" | "error") => {
     imageElement.dataset.imageState = imageState;
 
@@ -184,6 +191,14 @@ export function initPhotographyLightbox(
     }
 
     dialog.removeAttribute("aria-busy");
+    if (imageState === "loaded") {
+      focusRetryOnNextError = false;
+    } else if (focusRetryOnNextError) {
+      focusRetryOnNextError = false;
+      if (dialog.open && !retryButton.hidden) {
+        retryButton.focus({ preventScroll: true });
+      }
+    }
     if (!statusElement) return;
     statusElement.textContent =
       imageState === "error"
@@ -198,6 +213,10 @@ export function initPhotographyLightbox(
   let lastTrigger: HTMLElement | null = null;
   let ownsHistoryEntry = false;
   let returnToReferrer = false;
+  /* Track async history.back() from close so a tile tap before popstate arrives
+     is not closed again and pushes its hash once the back step settles. */
+  let pendingBack = false;
+  let pendingHashAfterBack: number | null = null;
 
   const { renderImage: renderFrame } = createLightboxRenderer({
     images,
@@ -232,6 +251,10 @@ export function initPhotographyLightbox(
   const frameHash = (index: number) => `#${images[index].slug}`;
 
   const writeFrameHash = (index: number, historyMode: "push" | "replace") => {
+    if (pendingBack) {
+      pendingHashAfterBack = index;
+      return;
+    }
     if (window.location.hash === frameHash(index)) return;
     if (historyMode === "replace") {
       window.history.replaceState(
@@ -248,8 +271,16 @@ export function initPhotographyLightbox(
     if (returnToReferrer) {
       returnToReferrer = false;
       ownsHistoryEntry = false;
+      pendingBack = false;
+      pendingHashAfterBack = null;
       window.history.back();
       return true;
+    }
+
+    if (pendingBack) {
+      pendingHashAfterBack = null;
+      ownsHistoryEntry = false;
+      return false;
     }
 
     if (indexFromHash() === undefined) {
@@ -259,6 +290,8 @@ export function initPhotographyLightbox(
 
     if (ownsHistoryEntry) {
       ownsHistoryEntry = false;
+      pendingBack = true;
+      pendingHashAfterBack = null;
       window.history.back();
       return true;
     }
@@ -418,13 +451,14 @@ export function initPhotographyLightbox(
   };
 
   const requestClose = (options: { instant?: boolean } = {}) => {
-    if (!dialog.open) return;
+    if (!dialog.open || isClosingAnimated) return;
 
     const shouldInstant =
       Boolean(options.instant) ||
       prefersReducedMotion() ||
       isKeyboardModality() ||
       Boolean(zoom?.isZoomed()) ||
+      imageElement.dataset.imageState === "error" ||
       typeof imageElement.animate !== "function";
 
     if (shouldInstant) {
@@ -440,13 +474,20 @@ export function initPhotographyLightbox(
       return;
     }
 
-    /* Measure CURRENT visual position (even mid-open) so interrupting at 30%/70%
-       reverses smoothly from where the photo is right now. */
-    const currentRect = imageElement.getBoundingClientRect();
+    /* Measure CURRENT visual position (even mid-open or while placeholder is showing)
+       so interrupting at 30%/70% or before full load reverses smoothly. */
+    const activeVisual =
+      imageElement.dataset.imageState === "loaded"
+        ? imageElement
+        : placeholderElement;
+    const currentRect = activeVisual.getBoundingClientRect();
     cancelRunningAnimations();
 
-    const restingRect = imageElement.getBoundingClientRect();
-    if (restingRect.width <= 0 || restingRect.height <= 0) {
+    const restingRect =
+      activeVisual.getBoundingClientRect().width > 0
+        ? activeVisual.getBoundingClientRect()
+        : computeRestingRect(state.activeIndex);
+    if (!restingRect || restingRect.width <= 0 || restingRect.height <= 0) {
       closeInstant();
       return;
     }
@@ -495,19 +536,22 @@ export function initPhotographyLightbox(
       ),
     );
 
-    const imgAnim = trackAnimation(
-      imageElement.animate(
-        [
-          {
-            transform: `translate3d(${startDx}px, ${startDy}px, 0) scale(${startScale})`,
-          },
-          {
-            transform: `translate3d(${endDx}px, ${endDy}px, 0) scale(${endScale})`,
-          },
-        ],
-        { duration: CLOSE_ZOOM_MS, easing: EASE_SHEET, fill: "forwards" },
+    const visualAnims = [imageElement, placeholderElement].map((el) =>
+      trackAnimation(
+        el.animate(
+          [
+            {
+              transform: `translate3d(${startDx}px, ${startDy}px, 0) scale(${startScale})`,
+            },
+            {
+              transform: `translate3d(${endDx}px, ${endDy}px, 0) scale(${endScale})`,
+            },
+          ],
+          { duration: CLOSE_ZOOM_MS, easing: EASE_SHEET, fill: "forwards" },
+        ),
       ),
     );
+    const imgAnim = visualAnims[0];
 
     const backdropAnim = trackAnimation(
       backdropElement.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -536,7 +580,7 @@ export function initPhotographyLightbox(
         dialog.close();
       }
       /* Release fill:forwards effects after dialog is hidden so the next open starts clean. */
-      for (const anim of [imgAnim, backdropAnim, ...chromeAnims]) {
+      for (const anim of [...visualAnims, backdropAnim, ...chromeAnims]) {
         try {
           anim.cancel();
         } catch {
@@ -555,17 +599,19 @@ export function initPhotographyLightbox(
         finalizeClose();
       });
 
-    /* Wait for the DOM "finish" events on both 200ms animations so neither is
-       cancelled prematurely in a microtask before finishing. */
-    let remaining = 2;
+    /* Wait for the DOM "finish" events on all 200ms animations so none are
+       cancelled prematurely before finishing. */
+    const awaitedAnims = [...visualAnims, backdropAnim];
+    let remaining = awaitedAnims.length;
     const onAnimFinish = () => {
       remaining -= 1;
       if (remaining <= 0) {
         finalizeClose();
       }
     };
-    imgAnim.addEventListener("finish", onAnimFinish, { once: true });
-    backdropAnim.addEventListener("finish", onAnimFinish, { once: true });
+    for (const anim of awaitedAnims) {
+      anim.addEventListener("finish", onAnimFinish, { once: true });
+    }
   };
 
   /* ─── Open / move / close ─────────────────────────────────────── */
@@ -579,7 +625,7 @@ export function initPhotographyLightbox(
 
     /* Interrupt any running open/close animation cleanly before applying state. */
     if (isClosingAnimated) {
-      cancelRunningAnimations();
+      cancelRunningAnimations({ reopening: true });
       if (dialog.open) {
         ignoredCloseEvents += 1;
         dialog.close();
@@ -620,7 +666,9 @@ export function initPhotographyLightbox(
     }
 
     if (historyMode === "push") {
-      if (ownsHistoryEntry) {
+      if (pendingBack) {
+        pendingHashAfterBack = index;
+      } else if (ownsHistoryEntry) {
         writeFrameHash(index, "replace");
       } else {
         ownsHistoryEntry = true;
@@ -630,7 +678,7 @@ export function initPhotographyLightbox(
   };
 
   const goTo = (index: number, options?: { instant?: boolean }) => {
-    if (index < 0 || index >= images.length) return;
+    if (isClosingAnimated || index < 0 || index >= images.length) return;
     cancelRunningAnimations();
     renderImage(index, { instant: options?.instant });
     writeFrameHash(index, "replace");
@@ -717,12 +765,20 @@ export function initPhotographyLightbox(
 
   retryButton.addEventListener(
     "click",
-    () => renderImage(state.activeIndex, { instant: true, forceReload: true }),
+    () => {
+      closeButton.focus({ preventScroll: true });
+      focusRetryOnNextError = true;
+      renderImage(state.activeIndex, { instant: true, forceReload: true });
+    },
     { signal },
   );
   errorNextButton.addEventListener(
     "click",
-    () => move(1, { instant: true }),
+    () => {
+      closeButton.focus({ preventScroll: true });
+      focusRetryOnNextError = false;
+      move(1, { instant: true });
+    },
     { signal },
   );
 
@@ -783,7 +839,7 @@ export function initPhotographyLightbox(
         dragAxis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
       }
 
-      if (dragAxis === "x" && images.length > 1) {
+      if (dragAxis === "x" && images.length > 1 && !isClosingAnimated && elements.errorElement.hidden) {
         cancelRunningAnimations();
         imageElement.classList.add("is-dragging");
         imageElement.style.transform = `translate3d(${dx}px, 0, 0)`;
@@ -952,7 +1008,12 @@ export function initPhotographyLightbox(
       if (steppedBack) {
         window.addEventListener(
           "popstate",
-          () => requestAnimationFrame(() => focusTarget?.focus()),
+          () =>
+            requestAnimationFrame(() => {
+              if (!dialog.open) {
+                focusTarget?.focus();
+              }
+            }),
           { once: true, signal },
         );
         return;
@@ -968,6 +1029,18 @@ export function initPhotographyLightbox(
     "popstate",
     () => {
       returnToReferrer = false;
+
+      if (pendingBack) {
+        pendingBack = false;
+        const deferredIndex = pendingHashAfterBack;
+        pendingHashAfterBack = null;
+        if (dialog.open) {
+          ownsHistoryEntry = true;
+          writeFrameHash(deferredIndex ?? state.activeIndex, "push");
+          return;
+        }
+      }
+
       const index = indexFromHash();
 
       if (index === undefined) {
@@ -979,6 +1052,10 @@ export function initPhotographyLightbox(
       ownsHistoryEntry = window.history.state !== null;
 
       if (dialog.open) {
+        if (isClosingAnimated) {
+          openIndex(index, null, { instant: true, history: "none" });
+          return;
+        }
         /* Ignore popstate fired by Astro's navigate() for our own active frame
            hash push so the open FLIP animation is never cancelled. */
         if (index === state.activeIndex) {
@@ -1010,6 +1087,14 @@ export function initPhotographyLightbox(
         return;
       }
 
+      if (isClosingAnimated) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeInstant();
+        }
+        return;
+      }
+
       if (event.key === "Tab") {
         const focusable = getFocusableIn(dialog);
         if (focusable.length === 0) return;
@@ -1030,10 +1115,6 @@ export function initPhotographyLightbox(
       }
 
       if (event.key === "Escape") {
-        if (isClosingAnimated) {
-          event.preventDefault();
-          closeInstant();
-        }
         return;
       }
 
@@ -1091,6 +1172,9 @@ export function initPhotographyLightbox(
   };
 
   const destroy = () => {
+    pendingBack = false;
+    pendingHashAfterBack = null;
+    focusRetryOnNextError = false;
     cancelRunningAnimations();
     cancelChromeToggle();
     lifecycle.abort();

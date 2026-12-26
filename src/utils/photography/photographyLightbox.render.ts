@@ -37,6 +37,7 @@ export function createLightboxRenderer({
     loadingElement,
     errorElement,
     errorNextButton,
+    closeButton,
     metadataListElement,
     tagsSectionElement,
     tagListElement,
@@ -194,6 +195,9 @@ export function createLightboxRenderer({
     placeholderElement.hidden = true;
     placeholderElement.classList.remove("is-visible");
     placeholderElement.removeAttribute("src");
+    if (!errorElement.hidden && errorElement.contains(document.activeElement)) {
+      closeButton.focus({ preventScroll: true });
+    }
     errorElement.hidden = true;
 
     frameElement.style.setProperty("--lb-image-width", `${image.width}px`);

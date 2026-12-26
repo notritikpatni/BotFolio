@@ -326,8 +326,28 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
   );
   assert.match(
     allCss,
-    /\.photography__lightbox-stage\{[^}]*grid-template:minmax\(0,1fr\)\/minmax\(0,1fr\)/,
-    "Lightbox stage must constrain image box with minmax(0,1fr) grid-template",
+    /\.photography__lightbox-stage\{[^}]*grid-template:minmax\(0,1fr\)\/minmax\(0,1fr\)[^}]*container-type:size/,
+    "Lightbox stage must constrain image box with minmax(0,1fr) grid-template and size container",
+  );
+  assert.match(
+    allCss,
+    /\.photography__lightbox-image,\.photography__lightbox-placeholder\{[^}]*inline-size:min\(var\(--lb-image-width,100cqi\),\s*100cqi,\s*(?:calc\()?100cqb\s*\*\s*var\(--lb-image-ratio,1\.5\)/,
+    "Lightbox image and placeholder must share explicit fitted size from --lb-image-width and --lb-image-ratio",
+  );
+  assert.match(
+    allCss,
+    /\.photography__lightbox-error\{[^}]*max-block-size:calc\(100% - 16px\)[^}]*overflow-y:auto/,
+    "Lightbox error panel must cap height to stage and scroll vertically",
+  );
+  assert.match(
+    allCss,
+    /\.photography__lightbox-error-title\{[^}]*font-family:var\(--font-mono\)/,
+    "Lightbox error heading must use mono font per approved States frame",
+  );
+  assert.match(
+    allCss,
+    /\.photography__lightbox-error-btn\{[^}]*font-family:var\(--font-sans\)/,
+    "Lightbox error buttons must use sans font per approved States frame",
   );
   assert.match(
     allCss,
