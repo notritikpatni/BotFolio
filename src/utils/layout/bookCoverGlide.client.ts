@@ -1,10 +1,12 @@
 /* Library list cover <-> Book page plate transition (docs/redesign/motion.md §3).
-   Approved timings: 450ms open (incoming text fades in early at 90ms over 200ms),
+   Approved timings: 450ms open (incoming text fades in immediately from 0ms over
+   200ms while outgoing page stays viewport-anchored and fades out over 140ms),
    350ms Back (tilted-to-flat crossfade in the final 80ms: 270ms delay, 80ms dur).
    Pure transform (translate3d + scale) and opacity via WAAPI on
-   ::view-transition-old/new(book-cover); UA group width/height morph disabled.
-   Instant (0ms) on keyboard activation, reduced motion, browser swipe Back,
-   and unsupported browsers. Interruptible on rapid taps and fast Back/Forward. */
+   ::view-transition-old/new(book-cover) and ::view-transition-old(page-content)
+   using --ease-out; UA group width/height morph disabled. Instant (0ms) on
+   keyboard activation, reduced motion, browser swipe Back, and unsupported
+   browsers. Interruptible on rapid taps and fast Back/Forward. */
 
 type CoverGlideDirection = "open" | "back";
 
@@ -13,11 +15,12 @@ interface PendingCoverGlide {
   slug: string;
   direction: CoverGlideDirection;
   oldRect: DOMRect;
+  oldMainTop: number | null;
   viewTransition?: ViewTransition;
 }
 
 const VALID_LANGS = new Set(["all", "en", "hi"]);
-const EASE_MORPH = "cubic-bezier(0.645, 0.045, 0.355, 1)";
+const EASE_MORPH = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EASE_FADE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 let bound = false;
@@ -212,7 +215,10 @@ export function bindBookCoverGlide() {
     oldEl.setAttribute("data-cover-glide-active", "");
     document.documentElement.setAttribute("data-cover-glide", direction);
 
-    pending = { id, slug, direction, oldRect };
+    const oldMain = document.querySelector<HTMLElement>("main");
+    const oldMainTop = oldMain ? oldMain.getBoundingClientRect().top : null;
+
+    pending = { id, slug, direction, oldRect, oldMainTop };
   });
 
   document.addEventListener("astro:before-swap", (event) => {
@@ -305,6 +311,12 @@ export function bindBookCoverGlide() {
     const isOpen = current.direction === "open";
     const duration = isOpen ? 450 : 350;
 
+    const newMain = document.querySelector<HTMLElement>("main");
+    const mainOffsetY =
+      current.oldMainTop !== null && newMain
+        ? current.oldMainTop - newMain.getBoundingClientRect().top
+        : 0;
+
     vt.ready
       .then(() => {
         if (
@@ -315,10 +327,29 @@ export function bindBookCoverGlide() {
           return;
         }
         const root = document.documentElement;
+        const pageOutAnim = root.animate(
+          [
+            {
+              transform: `translate3d(0px, ${mainOffsetY}px, 0)`,
+              opacity: 1,
+            },
+            {
+              transform: `translate3d(0px, ${mainOffsetY}px, 0)`,
+              opacity: 0,
+            },
+          ],
+          {
+            duration: 140,
+            easing: EASE_FADE,
+            fill: "both",
+            pseudoElement: "::view-transition-old(page-content)",
+          },
+        );
 
         if (isOpen) {
           // Open (450ms): flat list thumb morphs up into tilted book cover.
           activeAnimations = [
+            pageOutAnim,
             root.animate(
               [
                 { transform: `translate3d(${dx}px, ${dy}px, 0) scale(1, 1)` },
@@ -360,6 +391,7 @@ export function bindBookCoverGlide() {
           // Back (350ms): tilted cover glides back to list slot, with short
           // tilted-to-flat crossfade in the final 80ms (270ms delay, 80ms dur).
           activeAnimations = [
+            pageOutAnim,
             root.animate(
               [
                 { transform: `translate3d(${dx}px, ${dy}px, 0) scale(1, 1)` },

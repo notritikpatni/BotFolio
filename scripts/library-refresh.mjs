@@ -117,6 +117,12 @@ const ENGLISH_SLUGS = new Set([
   "murder-on-the-orient-express",
 ]);
 
+/* Books whose upstream cover is a placeholder ("Cover to be revealed") so the
+   engraved blank-book fallback is rendered instead. */
+const BLANK_COVER_SLUGS = new Set([
+  "humans",
+]);
+
 const NOISE_DESC_PATTERNS = [
   /^Genre::/i,
   /^Author:/i,
@@ -354,7 +360,12 @@ async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
         .toFile(platePath);
 
       await sharp(buffer)
-        .resize({ width: 64, height: 96, fit: "cover" })
+        .resize({
+          width: 64,
+          height: 96,
+          fit: "contain",
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        })
         .webp({ quality: 72, effort: 5 })
         .toFile(thumbPath);
 
@@ -462,22 +473,25 @@ async function main() {
     const author = cleanAuthor(raw.author, md?.author || "");
     const language = inferLanguage(slug, raw.title, md?.language || "");
 
-    const candidateCoverUrls = [];
-    // Prefer existing Goodreads/Amazon cover when bookwise URL is absent or broken,
-    // and check bookwise URL first when present (valid, higher quality).
-    if (isUsableCoverUrl(raw.cover_url)) candidateCoverUrls.push(raw.cover_url);
-    if (md && isUsableCoverUrl(md.cover)) candidateCoverUrls.push(md.cover);
+    let coverPaths = { cover: null, thumb: null };
+    if (!BLANK_COVER_SLUGS.has(slug)) {
+      const candidateCoverUrls = [];
+      // Prefer existing Goodreads/Amazon cover when bookwise URL is absent or broken,
+      // and check bookwise URL first when present (valid, higher quality).
+      if (isUsableCoverUrl(raw.cover_url)) candidateCoverUrls.push(raw.cover_url);
+      if (md && isUsableCoverUrl(md.cover)) candidateCoverUrls.push(md.cover);
 
-    let coverPaths = {
-      cover: existsSync(path.join(coversDir, `${slug}.webp`))
-        ? `/covers/${slug}.webp`
-        : null,
-      thumb: existsSync(path.join(thumbsDir, `${slug}.webp`))
-        ? `/covers/thumb/${slug}.webp`
-        : null,
-    };
-    if (downloadCovers && candidateCoverUrls.length > 0) {
-      coverPaths = await downloadAndOptimizeCover(slug, candidateCoverUrls, sharp);
+      coverPaths = {
+        cover: existsSync(path.join(coversDir, `${slug}.webp`))
+          ? `/covers/${slug}.webp`
+          : null,
+        thumb: existsSync(path.join(thumbsDir, `${slug}.webp`))
+          ? `/covers/thumb/${slug}.webp`
+          : null,
+      };
+      if (downloadCovers && candidateCoverUrls.length > 0) {
+        coverPaths = await downloadAndOptimizeCover(slug, candidateCoverUrls, sharp);
+      }
     }
 
     const isbn13 =

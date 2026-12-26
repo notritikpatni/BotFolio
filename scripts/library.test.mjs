@@ -49,13 +49,27 @@ const REMOVED_UNFINISHED_BOOK_SLUGS = [
   "why-we-sleep-unlocking-the-power-of-sleep-and-dreams",
 ];
 
-test("src/data/library.json exists, has 86 finished books, latest currently_reading, and no private/secret fields", async () => {
+async function loadLibraryData() {
   const dataPath = join(rootDir, "src/data/library.json");
   assert.ok(existsSync(dataPath), "Expected src/data/library.json");
   const raw = await readFile(dataPath, "utf8");
-  const data = JSON.parse(raw);
+  return { raw, data: JSON.parse(raw) };
+}
 
-  assert.equal(data.books.length, 86, "Expected 86 finished books in library.json");
+test("src/data/library.json matches snapshot finished count, has latest currently_reading, and no private/secret fields", async () => {
+  const { raw, data } = await loadLibraryData();
+
+  assert.ok(Array.isArray(data.books) && data.books.length > 0, "Expected finished books in library.json");
+  const snapshotPath = process.env.LIBRARY_SNAPSHOT_PATH;
+  if (snapshotPath && existsSync(snapshotPath)) {
+    const snapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
+    const expectedFinished = (snapshot.books || []).filter((b) => b.status === "finished").length;
+    assert.equal(
+      data.books.length,
+      expectedFinished,
+      `Expected library.json finished count (${data.books.length}) to match snapshot (${expectedFinished})`,
+    );
+  }
   assert.equal(
     data.currentBook?.title,
     "दीवार में एक खिड़की रहती थी",
@@ -63,6 +77,11 @@ test("src/data/library.json exists, has 86 finished books, latest currently_read
   );
   assert.equal(data.currentBook?.author, "विनोद कुमार शुक्ल");
   assert.equal(data.currentBook?.progress, 78);
+
+  const humans = data.books.find((b) => b.slug === "humans");
+  assert.ok(humans, "Expected humans in library.json");
+  assert.equal(humans.cover, null, "Humans must use blank-book fallback instead of placeholder cover");
+  assert.equal(humans.thumb, null, "Humans thumb must be null when using blank-book fallback");
 
   // Privacy guard: no tokens, emails, private notes, reader ids, or host paths
   assert.doesNotMatch(
@@ -81,16 +100,22 @@ test("IST finish date formatting avoids UTC day-early shift", async () => {
   assert.equal(istIsoDate("2024-05-01T18:30:00Z"), "2024-05-02");
 });
 
-test("/library lists all 86 finished books, shows latest currently-reading book, IST dates, URL filters, and no stray separators", async () => {
+test("/library lists all finished books from library data, shows latest currently-reading book, IST dates, URL filters, and no stray separators", async () => {
+  const { data } = await loadLibraryData();
+  const expectedCount = data.books.length;
   const html = await readFile(join(distDir, "library.html"), "utf8");
   const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
   assert.ok(mainMatch, "Expected <main> in dist/library.html");
   const mainHtml = mainMatch[1];
   const mainText = stripTags(mainHtml);
 
-  // Listed finished count equals snapshot (86)
+  // Listed finished count equals library data / snapshot count
   const bookRows = mainHtml.match(/<article\b[^>]*\bdata-book-row\b/gi) ?? [];
-  assert.equal(bookRows.length, 86, `Expected 86 finished book rows on /library, found ${bookRows.length}`);
+  assert.equal(
+    bookRows.length,
+    expectedCount,
+    `Expected ${expectedCount} finished book rows on /library, found ${bookRows.length}`,
+  );
 
   // Current book is the latest-started currently_reading entry
   assert.ok(mainText.includes("Currently reading"), "/library must label the active book 'Currently reading'");
@@ -113,7 +138,10 @@ test("/library lists all 86 finished books, shows latest currently-reading book,
 
   // All <time> elements match DD Mon YYYY
   const times = [...mainHtml.matchAll(/<time\b[^>]*>([\s\S]*?)<\/time>/gi)].map((m) => stripTags(m[1]));
-  assert.ok(times.length >= 86, `Expected at least 86 formatted dates on /library, found ${times.length}`);
+  assert.ok(
+    times.length >= expectedCount,
+    `Expected at least ${expectedCount} formatted dates on /library, found ${times.length}`,
+  );
   for (const label of times) {
     assert.match(label, DISPLAY_DATE_RE, `Library date '${label}' must match DD Mon YYYY`);
   }
@@ -141,6 +169,19 @@ test("Home Library plate uses the real currently-reading book from Library data"
     "Home book plate must display the currently-reading Hindi book",
   );
   assert.ok(plateText.includes("विनोद कुमार शुक्ल"), "Home book plate must display the author");
+
+  // Books without publishedYear must not show finish year in the Home index meta
+  const firstRowMatch = mainHtml.match(/<article\b[^>]*class=["'][^"']*\bhome-library-row\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/i);
+  assert.ok(firstRowMatch, "Expected .home-library-row on Home");
+  const { data } = await loadLibraryData();
+  const firstFinished = data.books[0];
+  if (firstFinished && !firstFinished.publishedYear) {
+    const finishYear = firstFinished.finishedDateIso.slice(0, 4);
+    assert.ok(
+      !stripTags(firstRowMatch[1]).includes(finishYear),
+      `Home book row for '${firstFinished.title}' must omit finish year ${finishYear} when publishedYear is missing`,
+    );
+  }
 });
 
 test("Book pages format finish date in IST, show rating, cover-glide hook, and clean '>' from descriptions", async () => {

@@ -156,7 +156,7 @@ const homeBooks = finishedBooks.map((book) => ({
   href: `/library/books/${book.slug}`,
   title: book.title,
   author: book.author,
-  year: book.publishedYear || book.finishedDateIso.slice(0, 4),
+  year: book.publishedYear || "",
   language: formatLanguage(book.language),
   cover: book.cover ?? "",
   isDevanagari: isDevanagari(book.title),

@@ -1270,8 +1270,8 @@
       "pages": 320,
       "format": "Ebook",
       "language": "english",
-      "cover": "/covers/humans.webp",
-      "thumb": "/covers/thumb/humans.webp",
+      "cover": null,
+      "thumb": null,
       "genres": [
         "non fiction"
       ],

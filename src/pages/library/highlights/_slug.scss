@@ -4,6 +4,7 @@
    ========================================================================== */
 
 .hl-main {
+  container-type: inline-size;
   padding-block: clamp(1.25rem, 3vw, 2.25rem) clamp(3.5rem, 6vw, 5.25rem);
 }
 
@@ -20,6 +21,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-inline-size: var(--spacing-target);
   min-block-size: var(--spacing-target);
   padding: 0 4px 0 0;
   font-family: var(--font-mono);
@@ -124,9 +126,10 @@
 .hl-ref-thumb {
   inline-size: 32px;
   block-size: 48px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: var(--radius-xs);
   border: 1px solid var(--color-border);
+  background: var(--color-bg-mat);
   flex-shrink: 0;
   display: block;
 
@@ -144,6 +147,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-inline-size: var(--spacing-target);
   min-block-size: var(--spacing-target);
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -227,6 +231,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-inline-size: var(--spacing-target);
   min-block-size: var(--spacing-target);
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -293,6 +298,20 @@
 @media (max-width: 64rem) {
   .hl-col {
     padding-inline-start: 2.25rem;
+  }
+}
+
+@container (max-width: 41em) {
+  .hl-col {
+    padding-inline-start: 0;
+  }
+
+  .quote-mark--hanging {
+    display: none;
+  }
+
+  .quote-mark--inline {
+    display: inline-block;
   }
 }
 
