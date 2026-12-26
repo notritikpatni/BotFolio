@@ -82,6 +82,10 @@ test("Home page has approved headline, vulture artwork, featured essay, clean da
       mainHtml.includes("/artwork/vulture-light-red.svg"),
     "Home hero must reference both pink-red vulture artwork SVGs",
   );
+  assert.ok(
+    !/<link\b[^>]*vulture-(?:light|dark)-red\.svg[^>]*prefers-color-scheme/i.test(html),
+    "Home must not preload vulture SVGs via prefers-color-scheme media queries (must respect saved theme)",
+  );
   assert.ok(!mainHtml.includes("doop.design"), "Home must never reference external doop.design assets");
 
   assert.ok(mainText.includes("From the contact sheet"), "Home must include contact sheet section");

@@ -182,24 +182,23 @@ const indexBooks = homeBooks
     type="font/woff2"
     crossorigin
   />
-  <link
-    slot="head"
-    rel="preload"
-    href="/artwork/vulture-light-red.svg"
-    as="image"
-    type="image/svg+xml"
-    media="(prefers-color-scheme: light)"
-    fetchpriority="high"
-  />
-  <link
-    slot="head"
-    rel="preload"
-    href="/artwork/vulture-dark-red.svg"
-    as="image"
-    type="image/svg+xml"
-    media="(prefers-color-scheme: dark)"
-    fetchpriority="high"
-  />
+  <script is:inline slot="head">
+    (() => {
+      if (document.head.querySelector("link[data-vulture-preload]")) return;
+      const theme =
+        document.documentElement.getAttribute("data-theme") === "dark"
+          ? "dark"
+          : "light";
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.type = "image/svg+xml";
+      link.setAttribute("fetchpriority", "high");
+      link.setAttribute("data-vulture-preload", theme);
+      link.href = `/artwork/vulture-${theme}-red.svg`;
+      document.head.appendChild(link);
+    })();
+  </script>
 
   <div class="home-page">
     <!-- HERO: Vulture wingspan + specimen metadata + archive counts -->
@@ -314,7 +313,6 @@ const indexBooks = homeBooks
               width="1000"
               height="894"
               loading="eager"
-              fetchpriority="high"
               decoding="async"
               class="home-hero__vulture-svg home-hero__vulture-svg--dark"
             />
@@ -324,7 +322,6 @@ const indexBooks = homeBooks
               width="1000"
               height="894"
               loading="eager"
-              fetchpriority="high"
               decoding="async"
               class="home-hero__vulture-svg home-hero__vulture-svg--light"
             />
