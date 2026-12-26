@@ -1,243 +1,106 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import { ABOUT_HERO, ABOUT_BIO } from "../../data/about";
-import { SITE_CONFIG } from "../../config/site";
 import JsonLd from "../../components/JsonLd.astro";
-import SocialIcon from "../../components/SocialIcon.astro";
+import ConnectBand from "../../components/ConnectBand.astro";
 import { buildSiteGraph } from "../../utils/structuredData";
+import headshotUrl from "./_headshot.jpg?url";
 import "./_about.scss";
 
-const emailContact = SITE_CONFIG.socials.find(
-  (social) => social.icon === "email",
-);
-const externalProfiles = SITE_CONFIG.socials.filter(
-  (social) => social.icon !== "email",
-);
+const ON_THIS_SITE_LINKS = [
+  { href: "/resume", label: "Resume", desc: "Experience, skills and PDF." },
+  { href: "/uses", label: "Uses", desc: "Hardware, software and camera gear." },
+  { href: "/now", label: "Now", desc: "What I am focused on right now." },
+  { href: "/ai", label: "AI", desc: "How I use AI, and where I stop." },
+  { href: "/colophon", label: "Colophon", desc: "How this site is made." },
+  { href: "/socials", label: "Socials", desc: "Where else to find me." },
+] as const;
 ---
 
-<BaseLayout title="About" path="/about">
+<BaseLayout
+  title="About"
+  description="I'm Ritik Patni, a front-end developer who cares about design, accessibility and speed. I also photograph wildlife."
+  path="/about"
+  footerVariant="compact"
+>
   <JsonLd slot="head" data={buildSiteGraph(Astro.site!)} />
-  <div class="about">
-    <section class="about__hero page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="about__title page-hero__title">About</h1>
-        <p class="about__lead page-hero__lead">{ABOUT_HERO.lead}</p>
-      </div>
-    </section>
+  <div class="about-page">
+    <div class="base-layout__container about-body">
+      <section class="about-top" aria-labelledby="about-heading">
+        <div class="about-top__intro">
+          <p class="about-top__eyebrow">About</p>
+          <h1 id="about-heading" class="about-top__lead">
+            I'm Ritik Patni, a <span class="about-top__nowrap">front-end</span> developer who cares about design, accessibility and speed. I also photograph wildlife.
+          </h1>
+        </div>
 
-    <article class="about__card">
-      {ABOUT_BIO.map((paragraph) => <p>{paragraph}</p>)}
-    </article>
+        <figure class="headshot-plate">
+          <span class="headshot-plate__brk headshot-plate__brk--tl" aria-hidden="true"></span>
+          <span class="headshot-plate__brk headshot-plate__brk--tr" aria-hidden="true"></span>
+          <span class="headshot-plate__brk headshot-plate__brk--bl" aria-hidden="true"></span>
+          <span class="headshot-plate__brk headshot-plate__brk--br" aria-hidden="true"></span>
 
-    <section class="about__card about__card--offset">
-      <h2 class="about__card-title">Current lens</h2>
-      <p class="about__description">
-        Most days are spent shaping product experience, system consistency, and
-        delivery quality, with the same attention applied to patient
-        observation, framing, and visual sequencing in the field.
-      </p>
-    </section>
+          <div class="headshot-plate__guides" aria-hidden="true">
+            <span class="headshot-plate__hline headshot-plate__hline--top"></span>
+            <span class="headshot-plate__hline headshot-plate__hline--bottom"></span>
+            <span class="headshot-plate__vline headshot-plate__vline--left"></span>
+            <span class="headshot-plate__vline headshot-plate__vline--right"></span>
 
-    <ul class="about__links">
-      <li><a class="about__link" href="/resume">Resume <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
-      <li><a class="about__link" href="/uses">Uses <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
-      <li><a class="about__link" href="/now">Now <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
-      <li><a class="about__link" href="/ai">AI <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
-      <li><a class="about__link" href="/colophon">Colophon <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
-      <li><a class="about__link" href="/socials">Socials <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
-    </ul>
+            <span class="headshot-plate__axis headshot-plate__axis--left"></span>
+            <span class="headshot-plate__axis headshot-plate__axis--right"></span>
+            <span class="headshot-plate__axis headshot-plate__axis--top"></span>
+            <span class="headshot-plate__axis headshot-plate__axis--bottom"></span>
 
-    <section
-      class="about__card about__card--offset"
-      id="connect"
-      aria-labelledby="contact-heading"
-    >
-      <h2 class="about__card-title" id="contact-heading">Contact</h2>
-      <p class="about__description">
-        For product work, visual projects, CSS craft, or a quick note.
-      </p>
+            <span class="headshot-plate__diag headshot-plate__diag--tl"></span>
+            <span class="headshot-plate__diag headshot-plate__diag--tr"></span>
+            <span class="headshot-plate__diag headshot-plate__diag--bl"></span>
+            <span class="headshot-plate__diag headshot-plate__diag--br"></span>
+          </div>
 
-      <div class="about__contact-ledger">
-        {
-          emailContact && (
-            <>
-              {/* Cloudflare Email Obfuscation rewrites addresses to "[email protected]"
-                  and only decodes them on a full page load, so they stay garbled after a
-                  router navigation. email_off opts these links out. */}
-              <Fragment set:html="<!--email_off-->" />
-              <div class="about__email-row">
-                <a class="about__email-link" href={emailContact.href}>
-                  <SocialIcon
-                    name={emailContact.icon}
-                    class="about__email-icon"
-                  />
-                  <span class="about__email-address">{emailContact.label}</span>
-                </a>
-                <button
-                  class="about__email-copy"
-                  type="button"
-                  data-copy-email={emailContact.label}
-                  aria-label={`Copy email address ${emailContact.label}`}
-                  hidden
-                >
-                  <span class="about__email-copy-label" data-copy-label>
-                    Copy
-                  </span>
-                </button>
-              </div>
-              <Fragment set:html="<!--/email_off-->" />
-              <span
-                class="about__sr-only"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                data-copy-status
-              />
-            </>
-          )
-        }
+          <img
+            class="headshot-plate__img"
+            src={headshotUrl}
+            alt="Ritik Patni"
+            width="230"
+            height="230"
+            loading="eager"
+            fetchpriority="high"
+            decoding="async"
+          />
+        </figure>
 
-        <ul class="about__profiles" aria-label="External profiles">
-          {
-            externalProfiles.map((profile) => (
-              <li class="about__profile-item">
-                <a
-                  class="about__profile-link"
-                  href={profile.href}
-                  rel="me noopener noreferrer"
-                >
-                  <SocialIcon
-                    name={profile.icon}
-                    class="about__profile-icon"
-                  />
-                  <span class="about__profile-label">{profile.label}</span>
-                  <svg
-                    class="about__profile-ext"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path d="M7 17L17 7" />
-                    <path d="M7 7h10v10" />
-                  </svg>
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-    </section>
+        <div class="about-top__bio-wrap">
+          <p class="about-top__bio">
+            I've built websites and email workflows, started projects from scratch, and kept older systems running while shipping new features. I like making the developer's day easier with tooling and automation.
+          </p>
+          <p class="about-top__bio">
+            Away from code, I photograph wildlife and small things up close. This site holds both: what I build and what I see in the field.
+          </p>
+          <a class="about-top__jump" href="#connect">
+            Contact <span aria-hidden="true">&darr;</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="about-site" aria-labelledby="on-this-site-heading">
+        <h2 id="on-this-site-heading" class="about-site__title">On this site</h2>
+        <nav aria-label="On this site">
+          <ul class="about-site__list">
+            {
+              ON_THIS_SITE_LINKS.map((item) => (
+                <li>
+                  <a class="about-site__row" href={item.href}>
+                    <span class="about-site__label">{item.label}</span>
+                    <span class="about-site__desc">{item.desc}</span>
+                    <span class="about-site__arrow" aria-hidden="true">&rarr;</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </section>
+    </div>
+
+    <ConnectBand variant="about" />
   </div>
 </BaseLayout>
-
-<script>
-  type ContactCopyWindow = Window & {
-    __rpContactCopyBound?: boolean;
-  };
-
-  const RESET_DELAY_MS = 2000;
-  const resetTimers = new WeakMap<HTMLButtonElement, number>();
-
-  const revealCopyButtons = () => {
-    document
-      .querySelectorAll<HTMLButtonElement>("[data-copy-email]")
-      .forEach((button) => {
-        button.hidden = false;
-      });
-  };
-
-  const announceCopyResult = (
-    button: HTMLButtonElement,
-    state: "copied" | "failed",
-    message: string,
-  ) => {
-    const existing = resetTimers.get(button);
-    if (existing !== undefined) {
-      window.clearTimeout(existing);
-    }
-
-    const label = button.querySelector<HTMLElement>("[data-copy-label]");
-    const status = button
-      .closest(".about__contact-ledger")
-      ?.querySelector<HTMLElement>("[data-copy-status]");
-
-    if (label) {
-      label.textContent = message;
-    }
-    button.dataset.copyState = state;
-
-    if (status) {
-      if (status.textContent === message) {
-        status.textContent = "";
-        window.requestAnimationFrame(() => {
-          if (status.isConnected) {
-            status.textContent = message;
-          }
-        });
-      } else {
-        status.textContent = message;
-      }
-    }
-
-    const timer = window.setTimeout(() => {
-      resetTimers.delete(button);
-      if (!button.isConnected) {
-        return;
-      }
-      if (label) {
-        label.textContent = "Copy";
-      }
-      delete button.dataset.copyState;
-      if (status?.isConnected) {
-        status.textContent = "";
-      }
-    }, RESET_DELAY_MS);
-
-    resetTimers.set(button, timer);
-  };
-
-  const bindContactCopy = () => {
-    revealCopyButtons();
-
-    const win = window as ContactCopyWindow;
-    if (win.__rpContactCopyBound) {
-      return;
-    }
-    win.__rpContactCopyBound = true;
-
-    document.addEventListener("astro:page-load", revealCopyButtons);
-
-    document.addEventListener("click", async (event) => {
-      const target = event.target;
-      const button =
-        target instanceof Element
-          ? target.closest<HTMLButtonElement>("[data-copy-email]")
-          : null;
-      if (!button) {
-        return;
-      }
-
-      const email = button.getAttribute("data-copy-email");
-      if (!email) {
-        return;
-      }
-
-      try {
-        if (!navigator.clipboard?.writeText) {
-          throw new Error("Clipboard API unavailable");
-        }
-        await navigator.clipboard.writeText(email);
-        announceCopyResult(button, "copied", "Copied");
-      } catch {
-        announceCopyResult(button, "failed", "Copy failed");
-      }
-    });
-  };
-
-  bindContactCopy();
-</script>

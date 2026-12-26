@@ -1,0 +1,270 @@
+---
+import { SITE_CONFIG } from "../config/site";
+import "./ConnectBand.scss";
+
+interface Props {
+  variant: "about" | "contact";
+}
+
+const { variant } = Astro.props;
+const isAbout = variant === "about";
+
+const emailContact = SITE_CONFIG.socials.find(
+  (social) => social.icon === "email",
+);
+const externalProfiles = SITE_CONFIG.socials.filter(
+  (social) => social.icon !== "email",
+);
+const emailAddress = emailContact?.label ?? "hi@ritikpatni.me";
+const emailHref = emailContact?.href ?? "mailto:hi@ritikpatni.me";
+const atIndex = emailAddress.indexOf("@");
+const emailLocal = atIndex >= 0 ? emailAddress.slice(0, atIndex + 1) : emailAddress;
+const emailDomain = atIndex >= 0 ? emailAddress.slice(atIndex + 1) : "";
+---
+
+<section
+  class:list={["connect-band", `connect-band--${variant}`]}
+  id="connect"
+  aria-labelledby={isAbout ? "contact-heading" : undefined}
+  aria-label={isAbout ? undefined : "Direct email and profiles"}
+>
+  <div class="base-layout__container connect-band__inner">
+    <div class="connect-band__rule connect-band__rule--top" aria-hidden="true">
+      <span class="connect-band__rule-line"></span>
+    </div>
+    <div class="connect-band__spine" aria-hidden="true"></div>
+
+    <div class="connect-band__split">
+      <div class="connect-band__lead-col">
+        {
+          isAbout ? (
+            <>
+              <p class="connect-band__eyebrow">Contact</p>
+              <h2 id="contact-heading" class="connect-band__heading">
+                For product work, visual projects, CSS craft, or a quick note.
+              </h2>
+            </>
+          ) : (
+            <p class="connect-band__eyebrow connect-band__eyebrow--email">Email</p>
+          )
+        }
+
+        {/* Cloudflare Email Obfuscation breaks addresses across ClientRouter swaps. */}
+        <Fragment set:html="<!--email_off-->" />
+        <div class="connect-band__email-row">
+          <a class="connect-band__email" href={emailHref}>
+            {emailLocal}{emailDomain && <wbr />}{emailDomain}
+          </a>
+          <button
+            class="connect-band__copy"
+            type="button"
+            data-copy-email={emailAddress}
+            aria-label={`Copy email address ${emailAddress}`}
+            hidden
+          >
+            <svg
+              class="connect-band__copy-check"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span data-copy-label>Copy</span>
+          </button>
+        </div>
+        <Fragment set:html="<!--/email_off-->" />
+        <span
+          class="visually-hidden"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-copy-status
+        />
+
+        <div class="connect-band__rule connect-band__rule--mobile" aria-hidden="true">
+          <span class="connect-band__rule-line"></span>
+        </div>
+      </div>
+
+      <div class="connect-band__profiles-col">
+        {
+          !isAbout && (
+            <h2
+              id="profiles-heading"
+              class="connect-band__eyebrow connect-band__eyebrow--profiles"
+            >
+              Profiles
+            </h2>
+          )
+        }
+        <nav aria-label="Profiles">
+          <ul class="connect-band__list">
+            {
+              externalProfiles.map((profile) => (
+                <li>
+                  <a
+                    class="connect-band__row"
+                    href={profile.href}
+                    rel="me noopener noreferrer"
+                  >
+                    <span class="connect-band__name-wrap">
+                      <span class="connect-band__name">{profile.label}</span>
+                      <svg
+                        class="connect-band__ext"
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path d="M7 17L17 7" />
+                        <path d="M7 7h10v10" />
+                      </svg>
+                    </span>
+                    {profile.description && (
+                      <span class="connect-band__desc">{profile.description}</span>
+                    )}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </div>
+
+      {
+        !isAbout && (
+          <div class="connect-band__about-wrap">
+            <a class="connect-band__row connect-band__row--internal" href="/about">
+              <span class="connect-band__name-wrap">
+                <span class="connect-band__name">About</span>
+                <span class="connect-band__arrow" aria-hidden="true">&rarr;</span>
+              </span>
+              <span class="connect-band__desc">Bio, headshot and site links.</span>
+            </a>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</section>
+
+{/* Reveal Copy button synchronously before first paint so JS visitors see zero CLS
+    while no-JS visitors never get an inert button. */}
+<script is:inline data-astro-rerun>
+  (() => {
+    document
+      .querySelectorAll("[data-copy-email]")
+      .forEach((button) => {
+        button.hidden = false;
+      });
+  })();
+</script>
+
+<script>
+  type ContactCopyWindow = Window & {
+    __rpContactCopyBound?: boolean;
+  };
+
+  const RESET_DELAY_MS = 2000;
+  const resetTimers = new WeakMap<HTMLButtonElement, number>();
+
+  const announceCopyResult = (
+    button: HTMLButtonElement,
+    state: "copied" | "failed",
+    message: string,
+  ) => {
+    const existing = resetTimers.get(button);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+    }
+
+    const label = button.querySelector<HTMLElement>("[data-copy-label]");
+    const status = button
+      .closest(".connect-band__lead-col")
+      ?.querySelector<HTMLElement>("[data-copy-status]");
+
+    if (label) {
+      label.textContent = message;
+    }
+    button.dataset.copyState = state;
+
+    if (status) {
+      if (status.textContent === message) {
+        status.textContent = "";
+        window.requestAnimationFrame(() => {
+          if (status.isConnected) {
+            status.textContent = message;
+          }
+        });
+      } else {
+        status.textContent = message;
+      }
+    }
+
+    const timer = window.setTimeout(() => {
+      resetTimers.delete(button);
+      if (!button.isConnected) {
+        return;
+      }
+      if (label) {
+        label.textContent = "Copy";
+      }
+      delete button.dataset.copyState;
+      if (status?.isConnected) {
+        status.textContent = "";
+      }
+    }, RESET_DELAY_MS);
+
+    resetTimers.set(button, timer);
+  };
+
+  const bindContactCopy = () => {
+    const win = window as ContactCopyWindow;
+    if (win.__rpContactCopyBound) {
+      return;
+    }
+    win.__rpContactCopyBound = true;
+
+    document.addEventListener("click", async (event) => {
+      const target = event.target;
+      const button =
+        target instanceof Element
+          ? target.closest<HTMLButtonElement>("[data-copy-email]")
+          : null;
+      if (!button) {
+        return;
+      }
+
+      const email = button.getAttribute("data-copy-email");
+      if (!email) {
+        return;
+      }
+
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard API unavailable");
+        }
+        await navigator.clipboard.writeText(email);
+        announceCopyResult(button, "copied", "Copied");
+      } catch {
+        announceCopyResult(button, "failed", "Copy failed");
+      }
+    });
+  };
+
+  bindContactCopy();
+</script>
