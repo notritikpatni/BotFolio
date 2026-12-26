@@ -6,16 +6,16 @@
 
 ## Throttle and measurement settings
 
-Every row below is the median of 3 cold loads in fresh Chromium browser contexts with browser cache disabled.
+Every row below is the median of 3 cold loads in fresh Chromium browser contexts with browser cache disabled, plus the `min-max` spread across the 3 runs for LCP and TBT. Any non-200 HTTP response or missing LCP entry fails the measurement run.
 
 | Setting | Value |
 | --- | --- |
-| Runs per URL | 3 (median reported per metric) |
+| Runs per URL | 3 (median reported per metric, plus `min-max` spread for LCP and TBT) |
 | Viewport | `390x844`, `deviceScaleFactor: 2`, `isMobile: true`, `hasTouch: true` |
 | CPU throttle | `4x` slowdown (`Emulation.setCPUThrottlingRate`) |
-| Network throttle | Mobile Slow 4G (`1.6 Mbps` down, `750 Kbps` up, `150 ms` RTT, `cellular4g`) |
+| Network throttle | Lighthouse DevTools Mobile Slow 4G (`1474.6 Kbps` down = `1.6 * 1024 * 0.9`, `675 Kbps` up = `750 * 0.9`, `562.5 ms` latency floor, `cellular4g`). Chrome CDP treats `latency` as a minimum floor rather than an added delay, so `562.5 ms` actively throttles RTT on this host. |
 | Cache | Disabled (`Network.setCacheDisabled: true`) |
-| Byte accounting | Wire transfer bytes (`encodedDataLength` from CDP `Network.loadingFinished`, including third-party requests such as analytics) |
+| Byte accounting | Wire transfer bytes (`encodedDataLength` from CDP `Network.loadingFinished`). Reported as both total (all origins, including analytics and external book covers) and first-party (`1p`, same origin only). |
 | Web Vitals | `PerformanceObserver` for LCP (`largest-contentful-paint`), session-window CLS (`layout-shift`, excluding recent input), and TBT (`longtask` blocking time > 50 ms after FCP) |
 
 ### Running the script
@@ -27,32 +27,53 @@ PLAYWRIGHT_CORE_PATH=/path/to/node_modules/playwright-core \
   node scripts/perf-measure.mjs https://ritikpatni.me/
 ```
 
-Optional overrides: `CHROME_PATH` (explicit Chromium binary) and `PLAYWRIGHT_BROWSERS_PATH` (Playwright browser cache directory; defaults to `$HOME/.cache/ms-playwright`). Run `node scripts/perf-measure.mjs --self-test` to verify the aggregation helpers (`median`, `computeCls`, `computeTbt`).
+Optional overrides: `CHROME_PATH` (explicit Chromium binary) and `PLAYWRIGHT_BROWSERS_PATH` (Playwright browser cache directory; defaults to `$HOME/.cache/ms-playwright`). Run `node scripts/perf-measure.mjs --self-test` to verify the aggregation and validation helpers (`median`, `spread`, `computeCls`, `computeTbt`, `assertValidSample`).
 
 ## Live site baseline (26 Dec 2026)
 
-| Page type | Path | Page weight | JS bytes | LCP | CLS | TBT |
+| Page type | Path | Total weight (1p weight) | Total JS (1p JS) | LCP (min-max) | CLS | TBT (min-max) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Home | `/` | 331.5 KB (339,424 B) | 65.6 KB (67,188 B) | 1220 ms | 0.1339 | 351 ms |
-| Blog | `/blog` | 283.1 KB (289,944 B) | 56.3 KB (57,632 B) | 1444 ms | 0.0003 | 336 ms |
-| Post | `/blog/building-quality-gated-ai-code-review-loops` | 410.8 KB (420,659 B) | 59.3 KB (60,699 B) | 1356 ms | 0.0004 | 363 ms |
-| Library | `/library` | 459.6 KB (470,630 B) | 56.2 KB (57,592 B) | 2856 ms | 0.0000 | 527 ms |
-| Book | `/library/books/book-the-white-tiger` | 388.3 KB (397,670 B) | 56.8 KB (58,149 B) | 2232 ms | 0.0000 | 398 ms |
-| About | `/about` | 276.7 KB (283,387 B) | 55.5 KB (56,808 B) | 1196 ms | 0.0000 | 375 ms |
-| Photography | `/photography` | 690.5 KB (707,113 B) | 65.2 KB (66,766 B) | 1380 ms | 0.0006 | 353 ms |
-| Coding | `/coding` | 274.9 KB (281,536 B) | 56.3 KB (57,631 B) | 1144 ms | 0.0000 | 338 ms |
-| Resume | `/resume` | 277.6 KB (284,229 B) | 54.9 KB (56,248 B) | 1436 ms | 0.0000 | 475 ms |
-| Archive | `/archive` | 303.8 KB (311,093 B) | 55.7 KB (57,027 B) | 1492 ms | 0.0012 | 350 ms |
-| Now | `/now` | 325.1 KB (332,952 B) | 55.0 KB (56,335 B) | 1236 ms | 0.0000 | 368 ms |
+| Home | `/` | 331.0 KB (304.4 KB) | 65.1 KB (39.7 KB) | 2072 ms (2052-2356) | 0.1339 | 325 ms (305-373) |
+| Blog | `/blog` | 282.1 KB (255.5 KB) | 55.7 KB (30.3 KB) | 1880 ms (1820-1932) | 0.0003 | 480 ms (364-723) |
+| Post | `/blog/building-quality-gated-ai-code-review-loops` | 411.7 KB (385.1 KB) | 59.4 KB (34.0 KB) | 1984 ms (1888-2088) | 0.0004 | 370 ms (324-430) |
+| Library | `/library` | 459.1 KB (259.5 KB) | 55.8 KB (30.4 KB) | 3192 ms (3180-3248) | 0.0000 | 354 ms (330-356) |
+| Book | `/library/books/book-the-white-tiger` | 387.1 KB (248.9 KB) | 55.5 KB (30.1 KB) | 3620 ms (3488-3736) | 0.0000 | 314 ms (268-345) |
+| About | `/about` | 276.9 KB (250.3 KB) | 55.6 KB (30.2 KB) | 1812 ms (1748-1816) | 0.0000 | 305 ms (274-373) |
+| Photography | `/photography` | 830.9 KB (804.3 KB) | 65.2 KB (39.8 KB) | 2792 ms (2736-2888) | 0.0006 | 480 ms (383-1104) |
+| Coding | `/coding` | 274.8 KB (248.3 KB) | 56.2 KB (30.8 KB) | 1832 ms (1804-1860) | 0.0000 | 347 ms (332-394) |
+| Resume | `/resume` | 279.4 KB (252.9 KB) | 56.8 KB (31.4 KB) | 2016 ms (1996-2056) | 0.0000 | 554 ms (505-669) |
+| Archive | `/archive` | 304.2 KB (277.7 KB) | 56.1 KB (30.7 KB) | 1724 ms (1712-1888) | 0.0012 | 517 ms (419-638) |
+| Now | `/now` | 325.9 KB (299.0 KB) | 55.5 KB (30.1 KB) | 1804 ms (1764-1872) | 0.0000 | 333 ms (330-395) |
 
-### Baseline observations against spec section 7 budgets
+Exact byte counts (median of 3):
 
-Spec section 7 limits are: LCP <= 2500 ms, CLS <= 0.1, TBT <= 200 ms, and page weight / JS bytes within +10% of baseline (unless accepted by the owner).
+- `/` total 338,934 B (1p 311,744 B), JS 66,699 B (1p 40,684 B)
+- `/blog` total 288,832 B (1p 261,656 B), JS 57,061 B (1p 31,053 B)
+- `/blog/building-quality-gated-ai-code-review-loops` total 421,552 B (1p 394,364 B), JS 60,859 B (1p 34,848 B)
+- `/library` total 470,162 B (1p 265,711 B), JS 57,156 B (1p 31,144 B)
+- `/library/books/book-the-white-tiger` total 396,385 B (1p 254,836 B), JS 56,873 B (1p 30,865 B)
+- `/about` total 283,529 B (1p 256,337 B), JS 56,941 B (1p 30,924 B)
+- `/photography` total 850,824 B (1p 823,563 B), JS 66,724 B (1p 40,706 B)
+- `/coding` total 281,443 B (1p 254,258 B), JS 57,537 B (1p 31,521 B)
+- `/resume` total 286,141 B (1p 258,957 B), JS 58,159 B (1p 32,150 B)
+- `/archive` total 311,516 B (1p 284,333 B), JS 57,459 B (1p 31,446 B)
+- `/now` total 333,692 B (1p 306,187 B), JS 56,810 B (1p 30,795 B)
 
-Already above spec limits on the live site before any redesign change:
-- **Home CLS (`0.1339`):** exceeds `0.1` on live (repeatable across all 3 runs). Slice 2 should bring this well under `0.1`.
-- **Library LCP (`2856 ms`):** exceeds `2500 ms` on live due to cover imagery. Slice 3 should bring this under `2500 ms`.
-- **TBT (`336 ms` to `527 ms` across all 11 routes):** exceeds `200 ms` on live under `4x` CPU throttling on this shared 2-core host. When evaluating slices on the same host, compare against both the 200 ms absolute target and the route's baseline TBT, and run measurements when no build is competing for CPU.
+### Baseline status against spec section 7 budgets
+
+Spec section 7 limits remain unchanged: a slice fails if `LCP > 2500 ms`, `CLS > 0.1`, `TBT > 200 ms`, or page weight or JS size is more than `+10%` over baseline without a reason Ritik accepts.
+
+Routes already exceeding spec section 7 limits on the live site before any redesign change:
+- **Home CLS (`0.1339`):** exceeds `0.1` across all 3 runs. Slice 2 should resolve this.
+- **Library (`3192 ms`), Book (`3620 ms`), and Photography (`2792 ms`) LCP:** exceed `2500 ms` under Lighthouse Slow 4G due to cover and gallery image loads (note that external book covers add ~140-200 KB on Library and Book). Slices 3 and 5 should optimize image sizing and loading to meet `<= 2500 ms`.
+- **All 11 routes TBT (`305 ms` to `554 ms` median, with wide per-run spreads up to `1104 ms`):** exceed `200 ms` under `4x` CPU slowdown on this shared 2-core host.
+
+### Open decision needed from Ritik (TBT gate on this host)
+
+Because every baseline route currently measures above `200 ms` TBT under `4x` CPU slowdown on this 2-core host (and TBT varies widely run to run under shared CPU load), **every slice would fail spec section 7 as written** unless a host measurement rule is agreed. No limit has been loosened here. Options for Ritik to pick before Slice 1 review:
+1. Calibrate the script's CPU slowdown multiplier for this host's single-core speed (so live baseline sits in line with mid-range mobile Lighthouse TBT), or
+2. Approve a host-specific baseline-relative TBT check (no regression over the route's baseline) while keeping the strict `<= 200 ms` requirement for real mobile / Lighthouse verification, or
+3. Keep the strict `<= 200 ms` gate at `4x` on this host and treat reducing main-thread blocking on the shared shell as part of Slice 1.
 
 ## Pre-existing QA status (`npm ci && npm run qa:site`)
 

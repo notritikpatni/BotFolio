@@ -3,12 +3,12 @@
  * Measure mobile web performance (median of 3 cold loads) via CDP + PerformanceObserver.
  *
  * Usage:
- *   node scripts/perf-measure.mjs <url> [<url> ...]
+ *   node scripts/perf-measure.mjs [--json] <url> [<url> ...]
  *   node scripts/perf-measure.mjs --self-test
  *
  * Environment overrides (no hard-coded host paths):
- *   PLAYWRIGHT_CORE_PATH  Path to playwright-core package (optional; falls back to module resolution)
- *   CHROME_PATH           Path to Chromium binary (optional; falls back to Playwright cache)
+ *   PLAYWRIGHT_CORE_PATH      Path to playwright-core package (optional; falls back to module resolution)
+ *   CHROME_PATH               Path to Chromium binary (optional; falls back to Playwright cache)
  *   PLAYWRIGHT_BROWSERS_PATH  Directory containing Playwright browsers (optional)
  */
 
@@ -19,16 +19,19 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+// Lighthouse DevTools mobile Slow 4G preset (requestLatencyMs = 150 * 3.75 = 562.5,
+// download = 1.6 * 1024 * 0.9 Kbps, upload = 750 * 0.9 Kbps). Chrome CDP treats
+// latency as a minimum floor, so 562.5 ms actively throttles real RTT on this host.
 export const THROTTLE_PROFILE = {
   runs: 3,
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 2,
   cpuSlowdownRate: 4,
   network: {
-    label: "Mobile Slow 4G (1.6 Mbps down, 750 Kbps up, 150 ms RTT)",
-    latencyMs: 150,
-    downloadBytesPerSec: Math.floor((1.6 * 1024 * 1024) / 8),
-    uploadBytesPerSec: Math.floor((750 * 1024) / 8),
+    label: "Lighthouse DevTools Mobile Slow 4G (1474.6 Kbps down, 675 Kbps up, 562.5 ms latency floor)",
+    latencyMs: 562.5,
+    downloadBytesPerSec: Math.floor((1.6 * 1024 * 1024 * 0.9) / 8),
+    uploadBytesPerSec: Math.floor((750 * 1024 * 0.9) / 8),
     connectionType: "cellular4g",
   },
   userAgent:
@@ -40,6 +43,11 @@ export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export function spread(values) {
+  if (!values.length) return { min: null, max: null };
+  return { min: Math.min(...values), max: Math.max(...values) };
 }
 
 export function computeCls(shifts) {
@@ -73,6 +81,15 @@ export function computeTbt(longTasks, fcpMs) {
     if (clipped > 50) total += clipped - 50;
   }
   return total;
+}
+
+export function assertValidSample(url, status, lcpMs) {
+  if (status !== 200) {
+    throw new Error(`Expected HTTP 200 for ${url}, got ${status}`);
+  }
+  if (lcpMs === null || !Number.isFinite(lcpMs) || lcpMs <= 0) {
+    throw new Error(`Missing or invalid LCP (${String(lcpMs)}) for ${url}`);
+  }
 }
 
 function isExecutable(filePath) {
@@ -189,7 +206,16 @@ const INIT_METRICS_SCRIPT = () => {
   } catch {}
 };
 
+function sameOrigin(targetOrigin, reqUrl) {
+  try {
+    return new URL(reqUrl).origin === targetOrigin;
+  } catch {
+    return false;
+  }
+}
+
 async function measureOnce(browser, url) {
+  const targetOrigin = new URL(url).origin;
   const context = await browser.newContext({
     viewport: THROTTLE_PROFILE.viewport,
     deviceScaleFactor: THROTTLE_PROFILE.deviceScaleFactor,
@@ -221,8 +247,10 @@ async function measureOnce(browser, url) {
       const mime = ev.response?.mimeType ?? "";
       const isScript =
         ev.type === "Script" || /javascript|ecmascript/i.test(mime);
+      const isFirstParty = sameOrigin(targetOrigin, ev.response?.url ?? "");
       requests.set(ev.requestId, {
         isScript,
+        isFirstParty,
         bytes: 0,
       });
     });
@@ -233,6 +261,7 @@ async function measureOnce(browser, url) {
       } else {
         requests.set(ev.requestId, {
           isScript: false,
+          isFirstParty: false,
           bytes: ev.encodedDataLength ?? 0,
         });
       }
@@ -244,19 +273,28 @@ async function measureOnce(browser, url) {
     await page.waitForTimeout(500);
 
     const raw = await page.evaluate(() => window.__perfMetrics);
+    assertValidSample(url, status, raw.lcp);
 
     let totalBytes = 0;
     let jsBytes = 0;
+    let firstPartyBytes = 0;
+    let firstPartyJsBytes = 0;
     for (const req of requests.values()) {
       totalBytes += req.bytes;
       if (req.isScript) jsBytes += req.bytes;
+      if (req.isFirstParty) {
+        firstPartyBytes += req.bytes;
+        if (req.isScript) firstPartyJsBytes += req.bytes;
+      }
     }
 
     return {
       status,
       totalBytes,
       jsBytes,
-      lcpMs: raw.lcp ?? 0,
+      firstPartyBytes,
+      firstPartyJsBytes,
+      lcpMs: raw.lcp,
       cls: computeCls(raw.shifts),
       tbtMs: computeTbt(raw.longTasks, raw.fcp),
     };
@@ -270,15 +308,21 @@ async function measureUrl(browser, url, runs = THROTTLE_PROFILE.runs) {
   for (let i = 0; i < runs; i += 1) {
     samples.push(await measureOnce(browser, url));
   }
+  const lcpValues = samples.map((s) => Math.round(s.lcpMs));
+  const tbtValues = samples.map((s) => Math.round(s.tbtMs));
   return {
     url,
     runs,
-    status: samples[samples.length - 1].status,
+    status: 200,
     totalBytes: Math.round(median(samples.map((s) => s.totalBytes))),
     jsBytes: Math.round(median(samples.map((s) => s.jsBytes))),
-    lcpMs: Math.round(median(samples.map((s) => s.lcpMs))),
+    firstPartyBytes: Math.round(median(samples.map((s) => s.firstPartyBytes))),
+    firstPartyJsBytes: Math.round(median(samples.map((s) => s.firstPartyJsBytes))),
+    lcpMs: Math.round(median(lcpValues)),
+    lcpSpreadMs: spread(lcpValues),
     cls: Number(median(samples.map((s) => s.cls)).toFixed(4)),
-    tbtMs: Math.round(median(samples.map((s) => s.tbtMs))),
+    tbtMs: Math.round(median(tbtValues)),
+    tbtSpreadMs: spread(tbtValues),
     samples,
   };
 }
@@ -286,6 +330,7 @@ async function measureUrl(browser, url, runs = THROTTLE_PROFILE.runs) {
 function runSelfTest() {
   assert.equal(median([300, 100, 200]), 200);
   assert.equal(median([10, 20, 30, 40]), 25);
+  assert.deepEqual(spread([300, 100, 200]), { min: 100, max: 300 });
   assert.equal(
     computeCls([
       { startTime: 100, value: 0.05, hadRecentInput: false },
@@ -307,6 +352,10 @@ function runSelfTest() {
     ),
     90,
   );
+  assert.doesNotThrow(() => assertValidSample("https://example.com/", 200, 1200));
+  assert.throws(() => assertValidSample("https://example.com/", 404, 1200), /HTTP 200/);
+  assert.throws(() => assertValidSample("https://example.com/", 200, null), /LCP/);
+  assert.throws(() => assertValidSample("https://example.com/", 200, 0), /LCP/);
   console.log("perf-measure self-test passed");
 }
 
@@ -351,7 +400,7 @@ async function main() {
       results.push(result);
       if (!jsonOutput) {
         console.log(
-          `${result.url} | status=${result.status} | weight=${formatKb(result.totalBytes)} (${result.totalBytes} B) | js=${formatKb(result.jsBytes)} (${result.jsBytes} B) | LCP=${result.lcpMs} ms | CLS=${result.cls} | TBT=${result.tbtMs} ms`,
+          `${result.url} | status=${result.status} | weight=${formatKb(result.totalBytes)} (1p ${formatKb(result.firstPartyBytes)}) | js=${formatKb(result.jsBytes)} (1p ${formatKb(result.firstPartyJsBytes)}) | LCP=${result.lcpMs} ms (${result.lcpSpreadMs.min}-${result.lcpSpreadMs.max}) | CLS=${result.cls} | TBT=${result.tbtMs} ms (${result.tbtSpreadMs.min}-${result.tbtSpreadMs.max})`,
         );
       }
     }

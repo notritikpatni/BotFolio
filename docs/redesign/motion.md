@@ -24,13 +24,14 @@ These tokens replace the blanket `240ms` transition rule in `src/styles/v2-trans
 ## Global interaction rules
 
 1. **Tap and click animate; keyboard activation and reduced motion are instant.** Track the last input modality (`pointerdown` vs `keydown`) so `Enter`, `Space`, `Escape`, `Ctrl/Cmd+K`, and keyboard Back/Forward set an instant flag (for example `data-motion-instant` on `<html>` during a `ClientRouter` swap) that suppresses animation to `0ms`.
-2. **Never use `transition: all`.** Always list exact properties.
-3. **Never use `ease-in` for entrances, hovers, or presses.**
-4. **Per-region reduced motion.** Do not keep the blanket `* { animation-duration: 0.01ms !important }` rule from the old `v2-transitions.scss`. Every animated component and view-transition group declares its own `@media (prefers-reduced-motion: reduce)` rule so state changes remain clean and focus rings or atomic theme flips are never interfered with.
-5. **Gate hover to fine pointers.** Wrap all `:hover` motion in `@media (hover: hover) and (pointer: fine)` so touch devices never get sticky hover states.
-6. **Interruptible controls use CSS transitions or cancellable WAAPI.** Never use uninterruptible `@keyframes` for toggles or overlays a user can reverse mid-flight.
-7. **No permanent `will-change`.** Add `will-change: transform` only on an animating element if a 1px GPU hand-off shift is observed during testing, and clear it when idle.
-8. **Zero layout animations.** Never animate `width`, `height`, `top`, `left`, `margin`, `padding`, `border-width`, or `box-shadow` spread.
+2. **Skip browser-animated swipe Back/Forward.** On mobile Safari and Chrome, edge-swipe history gestures set `event.hasUAVisualTransition === true` on `popstate` (and `NavigateEvent` when supported). Skip the view transition whenever `hasUAVisualTransition` is true so the browser's own swipe animation never doubles up with our glide.
+3. **Never use `transition: all`.** Always list exact properties.
+4. **Never use `ease-in` for entrances, hovers, or presses.**
+5. **Per-region reduced motion.** Do not keep the blanket `* { animation-duration: 0.01ms !important }` rule from the old `v2-transitions.scss`. Every animated component and view-transition group declares its own `@media (prefers-reduced-motion: reduce)` rule so state changes remain clean and focus rings or atomic theme flips are never interfered with.
+6. **Gate hover to fine pointers.** Wrap all `:hover` motion in `@media (hover: hover) and (pointer: fine)` so touch devices never get sticky hover states.
+7. **Interruptible controls use CSS transitions or cancellable WAAPI.** Never use uninterruptible `@keyframes` for toggles or overlays a user can reverse mid-flight.
+8. **No permanent `will-change`.** Add `will-change: transform` only on an animating element if a 1px GPU hand-off shift is observed during testing, and clear it when idle.
+9. **Zero layout animations.** Never animate `width`, `height`, `top`, `left`, `margin`, `padding`, `border-width`, or `box-shadow` spread. For shared-element view transitions whose old and new boxes differ in size, disable the UA `::view-transition-group` `width`/`height` morph (`animation: none`) and drive `transform` (`translate3d` + `scale`) and `opacity` directly via custom WAAPI or CSS keyframes.
 
 ## Motion table (every spec section 6 row)
 
@@ -39,33 +40,36 @@ Status labels follow the approved spec: **approved** and **shipped, keep** value
 ### 1. Page change
 - **Spec status:** Approved behaviour; duration and easing **proposed** here.
 - **Trigger:** Pointer tap or click on an internal route link handled by Astro `ClientRouter` (applies to `<main>` content; shell stays fixed).
-- **Duration:** Outgoing content fade `120ms` (**proposed**); incoming content fade and glide `200ms` (**proposed**).
+- **Duration:** Outgoing content fade `120ms` (**proposed**) and incoming content fade and glide `200ms` (**proposed**) **overlap concurrently from `0ms`**, so total elapsed duration is `200ms` (within the 300ms UI ceiling, not sequential 320ms).
 - **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`, **proposed**).
 - **Properties:** `opacity` (`1 -> 0` outgoing; `0 -> 1` incoming) and `transform` (`translateY(8px) -> translateY(0)` incoming only; outgoing stays at `translateY(0)` so exit stays quiet). Header (`view-transition-name: site-header`) and footer (`view-transition-name: site-footer`) set `animation: none` on old and new snapshots so they never move or blink.
 - **Reduced motion:** Instant (`0ms`, no opacity fade, no translate). Per spec section 6, reduced motion is instant on navigation.
 - **Keyboard behaviour:** Instant (`0ms`) when navigation is activated via keyboard (`Enter` on focused link or keyboard history shortcut).
+- **Swipe Back/Forward:** Skip the transition (`0ms`) when `event.hasUAVisualTransition` is `true` so mobile browser swipe navigation never plays twice.
 - **Unsupported browser fallback:** Browsers without `document.startViewTransition` perform an instant DOM swap via Astro `ClientRouter` with no flash or hidden content.
 
 ### 2. Blog list to post
 - **Spec status:** Approved behaviour; duration and easing **proposed** here (follows the ~250ms target in `redesign-sitewide-spec.md`).
 - **Trigger:** Pointer tap or click on a post link in the `/blog` list opening `/blog/[slug]`, and Back navigation returning from `/blog/[slug]` to `/blog`. Assign `view-transition-name: post-title` dynamically only to the clicked post title immediately before swap and clear it after swap so duplicate names never exist.
-- **Duration:** `250ms` open (**proposed**); `200ms` Back (**proposed**, ~20% faster exit). Surrounding `page-content` fades over `180ms` (**proposed**).
-- **Easing:** `--ease-in-out` (`cubic-bezier(0.645, 0.045, 0.355, 1)`, **proposed**) on `::view-transition-group(post-title)` (element already on screen moving to a new position); `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`, **proposed**) on snapshot opacity crossfade.
-- **Properties:** Composited view-transition `transform` (group geometry/position) and `opacity` only. Keep snapshot sizing non-distorting (`height: 100%; width: auto;` / clean crossfade) if heading scale differs between list and post.
+- **Duration:** `250ms` open (**proposed**); `200ms` Back (**proposed**, ~20% faster exit). Surrounding `page-content` fades concurrently over `180ms` (**proposed**).
+- **Easing:** `--ease-in-out` (`cubic-bezier(0.645, 0.045, 0.355, 1)`, **proposed**) on the `post-title` glide; `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`, **proposed**) on snapshot opacity crossfade.
+- **Properties:** `transform` (`translate3d` + `scale`) and `opacity` only. Because default browser view transitions animate `width` and `height` on `::view-transition-group(post-title)` when the list heading and post `<h1>` differ in size, disable the UA group animation (`::view-transition-group(post-title) { animation: none; }`) and drive `::view-transition-old(post-title)` and `::view-transition-new(post-title)` with custom `transform`-only WAAPI keyframes (`translate3d` + `scale` from `transform-origin: top left`, computed from the measured old/new rects) plus `opacity` crossfade. (Using the browser's default `width`/`height` group morph instead would require an explicit spec section 6 exception from Ritik.)
 - **Reduced motion:** Instant (`0ms`, no title glide, no content glide).
 - **Keyboard behaviour:** Instant (`0ms`, Enter activation or keyboard Back skips the title glide).
+- **Swipe Back/Forward:** Skip the transition (`0ms`) when `event.hasUAVisualTransition` is `true` so mobile browser swipe navigation never plays twice.
 - **Unsupported browser fallback:** Instant DOM swap via `ClientRouter`; post heading renders directly in place.
 
 ### 3. List cover to book page
 - **Spec status:** **Approved** (450ms open, 350ms Back, early incoming text fade, short tilted-to-flat crossfade at end of Back, instant on keyboard and reduced motion). Easing curve and sub-phase ms splits are **proposed**.
 - **Trigger:** Pointer tap or click on a book row or cover in `/library` opening `/library/books/[slug]`, and pointer Back / back-link returning to `/library`. Assign `view-transition-name: book-cover` only to the active book's cover right before swap and clear after swap.
 - **Duration:**
-  - Open: `450ms` (**approved**) for `::view-transition-group(book-cover)`. Incoming book page text fades in early: starts at `90ms` delay over `200ms` (**proposed** split for approved early text fade).
-  - Back: `350ms` (**approved**) for `::view-transition-group(book-cover)`. Short crossfade from tilted book cover snapshot to flat list thumbnail runs in the final `80ms` of Back (`270ms` delay, `80ms` duration, **proposed** split for approved end-of-Back crossfade).
-- **Easing:** `--ease-in-out` (`cubic-bezier(0.645, 0.045, 0.355, 1)`, **proposed**) on `::view-transition-group(book-cover)`; `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`, **proposed**) on incoming text opacity and tilted-to-flat opacity crossfade.
-- **Properties:** `transform` (composited group transform plus subtle tilt on the book page plate) and `opacity` only. No `width`, `height`, or `box-shadow` animation.
+  - Open: `450ms` (**approved**) for the `book-cover` morph. Incoming book page text fades in early: starts at `90ms` delay over `200ms` (**proposed** split for approved early text fade).
+  - Back: `350ms` (**approved**) for the `book-cover` morph. Short crossfade from tilted book cover snapshot to flat list thumbnail runs in the final `80ms` of Back (`270ms` delay, `80ms` duration, **proposed** split for approved end-of-Back crossfade).
+- **Easing:** `--ease-in-out` (`cubic-bezier(0.645, 0.045, 0.355, 1)`, **proposed**) on the `book-cover` transform morph; `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`, **proposed**) on incoming text opacity and tilted-to-flat opacity crossfade.
+- **Properties:** `transform` (`translate3d`, `scale`, and subtle tilt on the book page plate) and `opacity` only. Disable the UA `::view-transition-group(book-cover)` `width`/`height` animation (`animation: none`) and animate `::view-transition-old(book-cover)` and `::view-transition-new(book-cover)` using custom `transform`-only WAAPI keyframes (`translate3d` + `scale` from measured old/new bounding rects) plus `opacity` crossfade so no `width`, `height`, or `box-shadow` property animates. (Relying on the browser's default `::view-transition-group` `width`/`height` morph instead would require an explicit spec section 6 exception from Ritik.)
 - **Reduced motion:** Instant (`0ms`, no cover morph, no tilt crossfade, text appears immediately).
 - **Keyboard behaviour:** Instant (`0ms`, Enter activation and keyboard Back skip cover morph and crossfade).
+- **Swipe Back/Forward:** Skip the transition (`0ms`) when `event.hasUAVisualTransition` is `true` so mobile browser swipe navigation never plays twice.
 - **Unsupported browser fallback:** Instant DOM swap via `ClientRouter`; cover displays at its resting geometry on both list and book pages.
 
 ### 4. Mobile menu
