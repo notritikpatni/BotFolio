@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -201,4 +201,23 @@ test("/about renders approved bio, untouched headshot, 'On this site', and singl
 
   assertA11yBasics("/about", html);
   assertCopyHygiene("/about", mainText, html);
+});
+
+test("Copy button press scale is gated behind prefers-reduced-motion: no-preference", async () => {
+  const astroDir = join(distDir, "_astro");
+  const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
+  const allCss = (
+    await Promise.all(cssFiles.map((f) => readFile(join(astroDir, f), "utf8")))
+  ).join("\n");
+
+  assert.match(
+    allCss,
+    /@media\s*\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)\s*\{[^}]*\.connect-band__copy:active\{transform:scale\(\.?97\)/,
+    "Copy button :active scale must only apply under prefers-reduced-motion: no-preference",
+  );
+  assert.doesNotMatch(
+    allCss,
+    /(?:^|\}):root:not\(\[data-input-modality=keyboard\]\)\s*\.connect-band__copy:active\{transform:scale/,
+    "Copy button :active scale must not sit outside prefers-reduced-motion: no-preference",
+  );
 });

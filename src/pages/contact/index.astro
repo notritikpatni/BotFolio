@@ -47,6 +47,7 @@ const description =
 
 <style lang="scss">
   .contact-page {
+    container-type: inline-size;
     flex: 1 0 auto;
     display: flex;
     flex-direction: column;
@@ -74,7 +75,7 @@ const description =
     }
   }
 
-  @media (max-width: 64rem) {
+  @container (max-width: 64em) {
     .contact-hero {
       padding-block: 2.25rem 2.125rem;
 
@@ -91,7 +92,7 @@ const description =
     }
   }
 
-  @media (max-width: 44rem) {
+  @container (max-width: 44em) {
     .contact-hero {
       padding-block: 2rem 1.75rem;
 
@@ -101,7 +102,7 @@ const description =
     }
   }
 
-  @media (max-width: 22.5rem) {
+  @container (max-width: 22.5em) {
     .contact-hero {
       padding-block: 1.625rem 1.5rem;
 

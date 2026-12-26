@@ -4,7 +4,7 @@ import process from "node:process";
 
 const distRoot = join(process.cwd(), "dist");
 const failures = [];
-const ignoredRoutes = new Set(["/contact", "/photography/PhotographyLightbox"]);
+const ignoredRoutes = new Set(["/photography/PhotographyLightbox"]);
 const requiredRoutes = ["/resume"];
 const auditedRoutes = new Set();
 

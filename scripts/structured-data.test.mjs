@@ -366,7 +366,7 @@ test("/socials derives rows from SITE_CONFIG.socials and stays wired across /abo
   assert.match(socialsScss, /outline:\s*2px solid var\(--accent\)/);
   assert.match(socialsScss, /outline-offset:\s*2px/);
   assert.match(aboutAstro, /href:\s*"\/socials"/);
-  assert.match(aboutScss, /@media \(max-width:\s*22\.5rem\)/);
+  assert.match(aboutScss, /@container \(max-width:\s*22\.5em\)/);
   assert.match(sitemapTs, /"\/socials"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/socials\b/);
 });
