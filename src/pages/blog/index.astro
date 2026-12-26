@@ -1,76 +1,82 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import BackLink from "../../components/BackLink.astro";
-import SearchLink from "../../components/search/SearchLink.astro";
 import { getCollection } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
-import { dateTimestamp, formatDayMonth, isoDate, toDate } from "../../utils/date";
+import { dateTimestamp, formatDisplayDate, isoDate, toDate } from "../../utils/date";
+import { pickFeaturedPost } from "../../utils/featuredPost";
 import { excerpt } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import { blogRowDescription } from "../../utils/readingList";
+import { BLOG_TAG_META, type BlogTag } from "../../config/tags";
+import "./_blog.scss";
 
-const blogPosts = (await getCollection("blog"))
-  .filter((post) => !post.data.draft)
-  .map((post) => {
-    const words = post.body ?? "";
-    const isReadingList = post.data.tags.includes("reading");
-    return {
-      slug: `/blog/${slugOf(post)}`,
-      title: post.data.title,
-      description: excerpt(blogRowDescription(post)),
-      date: post.data.date,
-      readingTime: readingTimeMinutes(words),
-      category: isReadingList ? "reading" : "blog",
-    };
-  });
+const blogEntries = await getCollection("blog", ({ data }) => !data.draft);
 
-const newsletterPosts = (await getCollection("newsletter"))
-  .filter((post) => !post.data.draft)
-  .map((post) => {
+const blogPosts = blogEntries.map((post) => {
+  const words = post.body ?? "";
+  const isReadingList = post.data.tags.includes("reading");
+  const postSlug = slugOf(post);
+  return {
+    postSlug,
+    slug: `/blog/${postSlug}`,
+    title: post.data.title,
+    description: excerpt(blogRowDescription(post)),
+    date: post.data.date,
+    featured: post.data.featured,
+    tags: post.data.tags.map((tag) => BLOG_TAG_META[tag as BlogTag]?.label ?? tag),
+    readingTime: readingTimeMinutes(words),
+    category: isReadingList ? "reading" : "blog",
+  };
+});
+
+const newsletterPosts = (await getCollection("newsletter", ({ data }) => !data.draft)).map(
+  (post) => {
     const words = post.body ?? "";
     return {
+      postSlug: "",
       slug: `/newsletter/${slugOf(post)}`,
       title: post.data.title,
       description: excerpt(post.data.description),
       date: post.data.date,
+      featured: false,
+      tags: [] as string[],
       readingTime: readingTimeMinutes(words),
       category: "newsletter",
     };
-  });
+  },
+);
 
-const posts = [...blogPosts, ...newsletterPosts]
-  .sort((a, b) => dateTimestamp(b.date) - dateTimestamp(a.date));
+const featuredPost = pickFeaturedPost(blogPosts);
 
-const categories = ["all", "blog", "reading", "newsletter"];
+const posts = [...blogPosts, ...newsletterPosts].sort(
+  (a, b) => dateTimestamp(b.date) - dateTimestamp(a.date),
+);
+
+const categories = ["all", "blog", "reading", "newsletter"] as const;
 const categoryLabel: Record<string, string> = {
   all: "All",
   blog: "Blog",
   reading: "Reading lists",
   newsletter: "Newsletter",
 };
-/* Singular, for the label on each row. */
 const rowLabel: Record<string, string> = {
   blog: "Blog",
   reading: "Reading list",
   newsletter: "Newsletter",
 };
+
 const pageDescription = "Notes on frontend engineering, plus weekly reading lists.";
 const requestedCategory = Astro.url.searchParams.get("category");
-const selectedCategory = categories.includes(requestedCategory ?? "")
+const selectedCategory = categories.includes((requestedCategory ?? "") as (typeof categories)[number])
   ? requestedCategory!
   : "all";
-const visiblePosts =
-  selectedCategory === "all"
-    ? posts
-    : posts.filter((post) => post.category === selectedCategory);
 
 /* Newest year first; posts are already sorted newest first. */
-const years = [...new Set(visiblePosts.map((post) => toDate(post.date).getUTCFullYear()))];
+const years = [...new Set(posts.map((post) => toDate(post.date).getUTCFullYear()))];
 const postsByYear = years.map((year) => ({
   year,
-  posts: visiblePosts.filter((post) => toDate(post.date).getUTCFullYear() === year),
+  posts: posts.filter((post) => toDate(post.date).getUTCFullYear() === year),
 }));
-import "./_blog.scss";
 ---
 
 <BaseLayout
@@ -79,75 +85,129 @@ import "./_blog.scss";
   image="/og/notes.png?v=3"
   path="/blog"
 >
-  <section class="blog-hero page-hero page-hero--standard">
-    <div class="blog-hero-content page-hero__inner">
-      <h1 class="blog-hero-title page-hero__title">Notes</h1>
-      <p class="blog-hero-lead page-hero__lead">{pageDescription}</p>
+  <div class="blog-col">
+    <section class="blog-hero">
+      <h1 class="blog-hero-title">Notes</h1>
+      <p class="blog-hero-lead">{pageDescription}</p>
+    </section>
+
+    <div class="blog-filters">
+      <nav class="blog-filter-pills" aria-label="Filter notes">
+        {categories.map((cat) => (
+          <a
+            href={`/blog${cat === "all" ? "" : `?category=${cat}`}`}
+            data-blog-filter={cat}
+            class:list={["blog-filter-pill", { "is-active": selectedCategory === cat }]}
+            aria-current={selectedCategory === cat ? "page" : undefined}
+          >
+            {categoryLabel[cat]}
+          </a>
+        ))}
+      </nav>
+      <div class="blog-filters__links">
+        <a class="blog-topics-link" href="/tags">Topics <span aria-hidden="true">&rarr;</span></a>
+        <a class="blog-topics-link" href="/archive">Archive <span aria-hidden="true">&rarr;</span></a>
+      </div>
     </div>
-  </section>
+    <p class="visually-hidden" role="status" aria-live="polite" data-blog-filter-status></p>
 
-  <!-- Filter pills -->
-  <div class="blog-filters">
-    {categories.map((cat) => (
-      <a
-        href={`/blog${cat === "all" ? "" : `?category=${cat}`}`}
-        data-blog-filter={cat}
-        class:list={["blog-filter-pill", { "is-active": selectedCategory === cat }]}
-        aria-current={selectedCategory === cat ? "page" : undefined}
+    {featuredPost && (
+      <article
+        class="blog-featured"
+        data-blog-featured
+        aria-labelledby="featured-essay-title"
+        hidden={selectedCategory !== "all"}
       >
-        {categoryLabel[cat]}
-      </a>
-    ))}
-    <span class="blog-filters__links">
-      <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
-      <BackLink class="blog-topics-link" href="/archive" label="Archive" direction="forward" />
-      <SearchLink />
-    </span>
-  </div>
-  <p class="visually-hidden" role="status" aria-live="polite" data-blog-filter-status></p>
-
-  <!-- Notes list, grouped by year -->
-  <section class="blog-posts" aria-label="Posts">
-    {
-      visiblePosts.length === 0 ? (
-        <p class="text-muted">No posts yet.</p>
-      ) : (
-        postsByYear.map(({ year, posts: yearPosts }) => (
-          <section class="blog-year" data-blog-year aria-labelledby={`blog-year-${year}`}>
-            <h2 class="blog-year__title" id={`blog-year-${year}`}>{year}</h2>
-            <div class="blog-list">
-              {yearPosts.map((post) => (
-                <article class="blog-card blog-row card-link" data-blog-card-category={post.category}>
-                  <time class="blog-card-date" datetime={isoDate(post.date)}>{formatDayMonth(post.date)}</time>
-                  <div class="blog-row__body">
-                    <h3 class="blog-card-title"><a class="card-link__target" href={post.slug}>{post.title}</a></h3>
-                    {post.description && <p class="blog-card-desc">{post.description}</p>}
-                    <p class="blog-card-meta">
-                      {rowLabel[post.category] ?? "Blog"}&emsp;{post.readingTime} min read
-                    </p>
-                  </div>
-                </article>
-              ))}
+        <div class="blog-featured__eyebrow">
+          <div class="blog-featured__label-group">
+            <span class="blog-featured__label">Featured essay</span>
+            <time datetime={isoDate(featuredPost.date)}>{formatDisplayDate(featuredPost.date)}</time>
+          </div>
+          {featuredPost.tags.length > 0 && (
+            <div class="blog-featured__tags">
+              {featuredPost.tags.map((label) => <span>{label}</span>)}
             </div>
-          </section>
-        ))
-      )
-    }
-    <p class="text-muted blog-empty" data-blog-empty hidden>No posts in this category yet.</p>
-  </section>
+          )}
+        </div>
+        <h2 id="featured-essay-title" class="blog-featured__title">
+          <a href={featuredPost.slug} data-post-title-slug={featuredPost.postSlug}>
+            {featuredPost.title}
+          </a>
+        </h2>
+        {featuredPost.description && <p class="blog-featured__desc">{featuredPost.description}</p>}
+        <p class="blog-featured__meta">
+          <span>{rowLabel[featuredPost.category] ?? "Blog"}</span>
+          <span>{featuredPost.readingTime} min read</span>
+        </p>
+      </article>
+    )}
+
+    <section class="blog-posts" aria-label="Posts">
+      {
+        posts.length === 0 ? (
+          <div class="blog-empty" role="status">
+            <p class="blog-empty__heading">No posts yet.</p>
+          </div>
+        ) : (
+          postsByYear.map(({ year, posts: yearPosts }) => (
+            <section class="blog-year" data-blog-year aria-labelledby={`blog-year-${year}`}>
+              <h2 class="blog-year__title" id={`blog-year-${year}`}>{year}</h2>
+              <div class="blog-list">
+                {yearPosts.map((post) => {
+                  const isFeatured = featuredPost && post.slug === featuredPost.slug;
+                  return (
+                    <article
+                      class="blog-row"
+                      data-blog-card-category={post.category}
+                      data-blog-featured-dup={isFeatured ? "true" : undefined}
+                      hidden={selectedCategory === "all" ? Boolean(isFeatured) : post.category !== selectedCategory}
+                    >
+                      <time class="blog-card-date" datetime={isoDate(post.date)}>
+                        {formatDisplayDate(post.date)}
+                      </time>
+                      <div class="blog-row__body">
+                        <h3 class="blog-card-title">
+                          <a
+                            href={post.slug}
+                            data-post-title-slug={post.postSlug || undefined}
+                          >
+                            {post.title}
+                          </a>
+                        </h3>
+                        {post.description && <p class="blog-card-desc">{post.description}</p>}
+                        <p class="blog-card-meta">
+                          <span>{rowLabel[post.category] ?? "Blog"}</span>
+                          <span>{post.readingTime} min read</span>
+                        </p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))
+        )
+      }
+      <div class="blog-empty" data-blog-empty role="status" hidden>
+        <p class="blog-empty__heading">No posts in this category yet.</p>
+        <a class="blog-empty__cta" href="/blog" data-blog-reset>Show all notes</a>
+      </div>
+    </section>
+  </div>
 </BaseLayout>
 
 <script is:inline data-astro-rerun>
   (() => {
+    const VALID = ["all", "blog", "reading", "newsletter"];
     const filters = [...document.querySelectorAll("[data-blog-filter]")];
     const cards = [...document.querySelectorAll("[data-blog-card-category]")];
+    const featured = document.querySelector("[data-blog-featured]");
     const status = document.querySelector("[data-blog-filter-status]");
     const years = [...document.querySelectorAll("[data-blog-year]")];
     const empty = document.querySelector("[data-blog-empty]");
+    const resetBtn = document.querySelector("[data-blog-reset]");
     if (!filters.length || !cards.length) return;
 
-    /* ClientRouter re-runs this inline script on every visit: drop the
-       previous visit's window listener, and this one when the page leaves. */
     window.__rpBlogFilterAbort?.abort();
     const lifecycle = new AbortController();
     window.__rpBlogFilterAbort = lifecycle;
@@ -156,25 +216,28 @@ import "./_blog.scss";
       signal: lifecycle.signal,
     });
 
-    /* announce: only for a visitor's own filter change, not the initial render. */
     const applyFilter = (category, updateUrl, announce = updateUrl) => {
-      const validCategory = ["all", "blog", "reading", "newsletter"].includes(category)
-        ? category
-        : "all";
-      const visibleCards = cards.filter(
-        (card) =>
-          validCategory === "all" ||
-          card.dataset.blogCardCategory === validCategory,
-      );
+      const validCategory = VALID.includes(category) ? category : "all";
+      const showFeatured = Boolean(featured) && validCategory === "all";
+      if (featured) featured.hidden = !showFeatured;
 
+      let visibleCount = showFeatured ? 1 : 0;
       cards.forEach((card) => {
-        card.hidden = !visibleCards.includes(card);
+        const isDup = card.dataset.blogFeaturedDup === "true";
+        const matches =
+          validCategory === "all"
+            ? !isDup
+            : card.dataset.blogCardCategory === validCategory;
+        card.hidden = !matches;
+        if (matches) visibleCount += 1;
       });
-      /* A year heading with nothing under it would read as an empty year. */
+
       years.forEach((year) => {
         year.hidden = !year.querySelector("[data-blog-card-category]:not([hidden])");
       });
-      if (empty) empty.hidden = visibleCards.length > 0;
+
+      if (empty) empty.hidden = visibleCount > 0;
+
       filters.forEach((filter) => {
         const active = filter.dataset.blogFilter === validCategory;
         filter.classList.toggle("is-active", active);
@@ -183,8 +246,7 @@ import "./_blog.scss";
       });
 
       if (announce && status) {
-        const count = visibleCards.length;
-        status.textContent = `${count} ${count === 1 ? "post" : "posts"}`;
+        status.textContent = `${visibleCount} ${visibleCount === 1 ? "post" : "posts"}`;
       }
 
       if (updateUrl) {
@@ -205,13 +267,31 @@ import "./_blog.scss";
         { signal: lifecycle.signal },
       );
     });
-    window.addEventListener(
-      "popstate",
-      () => {
-        applyFilter(new URL(window.location.href).searchParams.get("category") || "all", false, true);
+
+    resetBtn?.addEventListener(
+      "click",
+      (event) => {
+        event.preventDefault();
+        applyFilter("all", true);
       },
       { signal: lifecycle.signal },
     );
-    applyFilter(new URL(window.location.href).searchParams.get("category") || "all", false);
+
+    window.addEventListener(
+      "popstate",
+      () => {
+        applyFilter(
+          new URL(window.location.href).searchParams.get("category") || "all",
+          false,
+          true,
+        );
+      },
+      { signal: lifecycle.signal },
+    );
+
+    applyFilter(
+      new URL(window.location.href).searchParams.get("category") || "all",
+      false,
+    );
   })();
 </script>

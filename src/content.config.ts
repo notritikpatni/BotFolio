@@ -26,6 +26,7 @@ const blog = defineCollection({
   schema: baseSchema.extend({
     tags: z.array(z.enum(BLOG_TAGS)).min(1).max(2),
     updated: z.coerce.date().optional(),
+    featured: z.boolean().optional(),
     source_url: z.string().default(""),
     source_type: z.string().default(""),
     source_title: z.string().default(""),

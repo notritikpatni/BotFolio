@@ -26,7 +26,7 @@ export default defineConfig({
   markdown: {
     shikiConfig: {
       theme: codeTheme,
-      wrap: true,
+      wrap: false,
     },
   },
   vite: {

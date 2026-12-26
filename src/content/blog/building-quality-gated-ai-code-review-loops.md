@@ -2,6 +2,7 @@
 title: "Building Quality-Gated AI Code Review Loops"
 description: "How to implement planner, executor, auditor, and quality-gate loops that keep AI-generated code reviewable before delivery."
 date: "2026-08-07"
+featured: true
 draft: false
 tags:
   - "ai"

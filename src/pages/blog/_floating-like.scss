@@ -1,6 +1,5 @@
-/* Floating post-like control — fixed to the reading viewport, never overlays
-   the shared footer. The layout stays flat; only this real floating layer
-   carries a quiet elevation, as allowed by the Ledger depth rules. */
+/* Floating post-like control: Approved F1 pin: circular surface button with
+   subtle shadow tokens, 48px desktop / 52px mobile, >=44px target. */
 .floating-like[hidden] {
   display: none;
 }
@@ -19,20 +18,21 @@
 .floating-like__button {
   pointer-events: auto;
   position: relative;
-  --like-heart-from: var(--accent-start);
-  --like-heart-to: var(--accent-text);
-  min-inline-size: 3rem;
-  min-block-size: 3rem;
+  --like-heart-from: var(--color-accent-strong);
+  --like-heart-to: var(--color-accent);
+  inline-size: 3rem;
+  block-size: 3rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.65rem;
-  padding: 0.5rem 0.9rem;
-  border: 1px solid var(--line);
+  padding: 0;
+  border: 1px solid var(--color-accent-strong);
   border-radius: var(--radius-round);
-  background: var(--bg-soft);
-  color: var(--text);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--text) 12%, transparent);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  box-shadow:
+    0 2px 6px var(--color-shadow-near),
+    0 8px 20px var(--color-shadow-far);
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
@@ -41,12 +41,13 @@
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
-    border-color var(--dur-fast) var(--ease-soft),
-    background-color var(--dur-fast) var(--ease-soft),
-    scale var(--dur-fast) var(--ease-out);
+    border-color var(--dur-hover) var(--ease-hover),
+    color var(--dur-hover) var(--ease-hover),
+    background-color var(--dur-hover) var(--ease-hover),
+    transform var(--dur-press) var(--ease-out);
 
   &:active:not(:disabled) {
-    scale: 0.96;
+    transform: scale(0.96);
   }
 
   &:disabled {
@@ -55,21 +56,17 @@
 
   @media (hover: hover) and (pointer: fine) {
     &:hover:not(:disabled) {
-      border-color: var(--accent-start);
+      border-color: var(--color-accent);
+      color: var(--color-text);
     }
   }
-}
-
-[data-theme="dark"] .floating-like__button {
-  --like-heart-from: var(--accent-text);
-  --like-heart-to: var(--accent-start);
 }
 
 .floating-like__heart {
   position: relative;
   display: inline-flex;
-  color: var(--text-muted);
-  transition: color var(--dur-fast) var(--ease-soft);
+  color: inherit;
+  transition: color var(--dur-hover) var(--ease-hover);
 
   svg {
     position: relative;
@@ -82,9 +79,14 @@
   fill: currentColor;
 }
 
+.floating-like__button--liked,
+.floating-like__button--maxed {
+  border-color: var(--color-accent);
+}
+
 .floating-like__button--liked .floating-like__heart,
 .floating-like__button--maxed .floating-like__heart {
-  color: var(--like-heart-color);
+  color: var(--like-heart-color, var(--color-accent));
 }
 
 .floating-like__fill-window {
@@ -102,8 +104,13 @@
 }
 
 @keyframes floating-like-pop {
-  40% { transform: scale(1.2); }
-  72% { transform: scale(0.96); }
+  40% {
+    transform: scale(1.2);
+  }
+
+  72% {
+    transform: scale(0.96);
+  }
 }
 
 .floating-like__heart--complete {
@@ -111,29 +118,41 @@
 }
 
 @keyframes floating-like-complete-pop {
-  0%, 100% { transform: scale(1); }
-  42% { transform: scale(1.32); }
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  42% {
+    transform: scale(1.32);
+  }
 }
 
 @keyframes floating-like-shake {
-  25% { transform: translateX(-3px); }
-  75% { transform: translateX(3px); }
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
 }
 
 .floating-like__button--error {
-  animation: floating-like-shake 180ms var(--ease-soft);
-  border-color: var(--accent-start);
+  animation: floating-like-shake 180ms var(--ease-out);
+  border-color: var(--color-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .floating-like__button,
+  .floating-like__heart,
   .floating-like__heart--pop,
   .floating-like__heart--complete,
   .floating-like__fill-window,
   .floating-like__button--error {
-    animation: none !important;
-    transition: none !important;
-    scale: 1;
+    animation: none;
+    transition: none;
+    transform: none;
   }
 }
 
@@ -144,9 +163,7 @@
   }
 
   .floating-like__button {
-    min-inline-size: 3.25rem;
-    min-block-size: 3.25rem;
-    gap: 0.5rem;
-    padding-inline: 0.75rem;
+    inline-size: 3.25rem;
+    block-size: 3.25rem;
   }
 }

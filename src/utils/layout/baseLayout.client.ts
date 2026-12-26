@@ -1,3 +1,5 @@
+import { bindPostTitleGlide } from "./postTitleGlide.client";
+
 const storageKey = "rp-theme";
 
 interface BaseLayoutInitOptions {
@@ -174,12 +176,18 @@ const bindMotionModality = () => {
 
   document.addEventListener("astro:before-swap", (event) => {
     const instant = shouldSuppressTransition();
-    const swapEvent = event as Event & { newDocument?: Document };
+    const swapEvent = event as Event & {
+      newDocument?: Document;
+      viewTransition?: ViewTransition;
+    };
     document.documentElement.toggleAttribute("data-motion-instant", instant);
     swapEvent.newDocument?.documentElement.toggleAttribute(
       "data-motion-instant",
       instant,
     );
+    if (instant) {
+      swapEvent.viewTransition?.skipTransition?.();
+    }
     if (swapEvent.newDocument) {
       swapEvent.newDocument.documentElement.dataset.inputModality =
         lastInputModality;
@@ -417,6 +425,7 @@ export function initBaseLayoutClient(_options: BaseLayoutInitOptions = {}) {
   applyResolvedTheme();
   bindSystemTheme();
   bindMotionModality();
+  bindPostTitleGlide();
   bindThemeToggle();
   bindMobileNav();
   bindHeaderHeight();
